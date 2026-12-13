@@ -2,8 +2,10 @@ package rules
 
 import (
 	"bytes"
-	v1 "github.com/EpykLab/wazctl/models/schemas/rules/v1"
+	"strings"
 	"text/template"
+
+	v1 "github.com/EpykLab/wazctl/models/schemas/rules/v1"
 )
 
 const exampleRule = `<rule id="100234" level="3">
@@ -13,13 +15,11 @@ const exampleRule = `<rule id="100234" level="3">
    <group>syscheck,fim_db_state,</group>
  </rule>`
 
-func ScaffoldFromTempl() bytes.Buffer {
-
-	tmpl := `ruleId: {{.RuleId}}
+const ruleTestTmpl = `ruleId: {{.RuleId}}
 ruleName: {{.RuleName}}
 ruleAuthor: {{.RuleAuthor}}
 ruleContent: |-
- {{.RuleContent}}
+{{indent 2 .RuleContent}}
 description: {{.Description}}
 edges:
 {{- range .Edges}}
@@ -28,11 +28,13 @@ edges:
     command:
       type: {{.Command.Type}}
       value: |-
-       {{.Command.Value}}
+{{indent 8 .Command.Value}}
     expected_outcome: {{.ExpectedOutcome}}
-{{- end}}`
+{{- end}}
+`
 
-	data := v1.SchemaJson{
+func exampleData() v1.SchemaJson {
+	return v1.SchemaJson{
 		RuleId:      "rule_001",
 		RuleName:    "Unauthorized Access",
 		RuleAuthor:  "John Doe",
@@ -47,11 +49,27 @@ edges:
 			},
 		},
 	}
+}
 
+// indent prefixes every line of s with n spaces so multi-line values stay
+// inside their YAML block scalar.
+func indent(n int, s string) string {
+	pad := strings.Repeat(" ", n)
+	return pad + strings.ReplaceAll(s, "\n", "\n"+pad)
+}
+
+var ruleTestTemplate = template.Must(template.New("ruleTest").
+	Funcs(template.FuncMap{"indent": indent}).
+	Parse(ruleTestTmpl))
+
+func render(data v1.SchemaJson) bytes.Buffer {
 	var buf bytes.Buffer
-
-	t := template.Must(template.New("ruleTest").Parse(tmpl))
-	t.Execute(&buf, data)
-
+	// Template is static and data is a plain struct; execution can't fail.
+	_ = ruleTestTemplate.Execute(&buf, data)
 	return buf
+}
+
+// ScaffoldFromTempl renders an example rule test file.
+func ScaffoldFromTempl() bytes.Buffer {
+	return render(exampleData())
 }

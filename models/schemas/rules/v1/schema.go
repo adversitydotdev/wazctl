@@ -23,7 +23,7 @@ type SchemaJson struct {
 	RuleName string `json:"rule_name" yaml:"ruleName" mapstructure:"ruleName"`
 
 	// XML Rule content
-	RuleContent string `json:"rule_content" yaml:"ruleContent" mapstructure:"ruleName"`
+	RuleContent string `json:"rule_content,omitempty" yaml:"ruleContent,omitempty" mapstructure:"ruleContent,omitempty"`
 }
 
 type SchemaJsonEdgesElem struct {

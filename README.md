@@ -108,6 +108,11 @@ pre-defined structure, ready for you to customize:
 ruleId: rule_001
 ruleName: Unauthorized Access
 ruleAuthor: John Doe
+ruleContent: |-
+  <rule id="100234" level="3">
+      <if_sid>230</if_sid>
+      ...
+   </rule>
 description: Tests unauthorized access attempts
 edges:
   - title: Invalid Login
