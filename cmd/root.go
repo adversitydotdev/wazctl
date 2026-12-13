@@ -24,17 +24,20 @@ package cmd
 import (
 	"os"
 
+	"github.com/adversitydotdev/wazctl/pkg/actions"
 	"github.com/spf13/cobra"
 )
 
-// version is set at build time via -ldflags "-X github.com/EpykLab/wazctl/cmd.version=..."
+// version is set at build time via -ldflags "-X github.com/adversitydotdev/wazctl/cmd.version=..."
 var version = "dev"
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
-	Use:     "wazctl",
-	Short:   "cli control for wazuh instances",
-	Version: version,
+	Use:   "wazctl",
+	Short: "cli control for wazuh instances",
+	// Reported as e.g. "0.6.0 (built for Wazuh 4.12.0)": the Wazuh version this
+	// build supports. See README "Wazuh compatibility".
+	Version: version + " (built for Wazuh " + actions.SupportedWazuhVersion + ")",
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	// Run: func(cmd *cobra.Command, args []string) { },

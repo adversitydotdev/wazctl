@@ -5,8 +5,8 @@ import (
 	"io"
 	"net/http"
 
-	wasabi "github.com/EpykLab/wasabi"
-	"github.com/EpykLab/wazctl/pkg/opensearch"
+	wasabi "github.com/adversitydotdev/wasabi/v4"
+	"github.com/adversitydotdev/wazctl/pkg/opensearch"
 )
 
 type CreateNewWazuhUserOptions struct {

@@ -21,7 +21,7 @@ THE SOFTWARE.
 */
 package main
 
-import "github.com/EpykLab/wazctl/cmd"
+import "github.com/adversitydotdev/wazctl/cmd"
 
 func main() {
 	cmd.Execute()

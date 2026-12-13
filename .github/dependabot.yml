@@ -7,11 +7,15 @@ updates:
     commit-message:
       prefix: "fix(deps)"
     groups:
+      # wasabi's version is the Wazuh version wazctl supports (see README
+      # "Wazuh compatibility"). Never auto-merge these PRs: merge only after CI,
+      # including the integration tests against the new Wazuh version, passes.
+      # Dependabot stays within /v4; a Wazuh major (wasabi/v5) is a manual move.
       wasabi:
-        patterns: ["github.com/EpykLab/wasabi"]
+        patterns: ["github.com/adversitydotdev/wasabi/v4"]
       other:
         patterns: ["*"]
-        exclude-patterns: ["github.com/EpykLab/wasabi"]
+        exclude-patterns: ["github.com/adversitydotdev/wasabi/v4"]
 
   - package-ecosystem: github-actions
     directory: /

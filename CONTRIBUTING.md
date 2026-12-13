@@ -24,10 +24,10 @@ appreciated!
 ### 🐛 Reporting Bugs
 
 If you find a bug, please make sure it hasn't already been reported by
-searching the [Issues](https://github.com/EpykLab/wazctl/issues) on GitHub.
+searching the [Issues](https://github.com/adversitydotdev/wazctl/issues) on GitHub.
 
 If you can't find an open issue addressing the problem, please [open a new
-one](https://github.com/EpykLab/wazctl/issues/new). Be sure to include:
+one](https://github.com/adversitydotdev/wazctl/issues/new). Be sure to include:
 * **A clear and descriptive title**.
 * **A detailed description of the problem**, including steps to reproduce it.
 * **The version of `wazctl`** you are using.
@@ -39,9 +39,9 @@ one](https://github.com/EpykLab/wazctl/issues/new). Be sure to include:
 If you have an idea for a new feature or an improvement to an existing one:
 1.  **Check the project roadmap** in the `README.md` to see if your idea is
     already planned.
-2.  **Search the [Issues](https://github.com/EpykLab/wazctl/issues)** to see if
+2.  **Search the [Issues](https://github.com/adversitydotdev/wazctl/issues)** to see if
     the enhancement has already been suggested.
-3.  If not, [open a new issue](https://github.com/EpykLab/wazctl/issues/new)
+3.  If not, [open a new issue](https://github.com/adversitydotdev/wazctl/issues/new)
     with the "enhancement" label, providing a clear and detailed description of
 your suggestion and why it would be valuable.
 

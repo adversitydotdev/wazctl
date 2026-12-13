@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EpykLab/wazctl/config"
+	wasabi "github.com/adversitydotdev/wasabi/v4"
+	"github.com/adversitydotdev/wazctl/config"
 )
 
 // WazuhDockerManager manages the Wazuh Docker deployment.
@@ -20,7 +21,8 @@ type WazuhDockerManager struct {
 }
 
 // DefaultRepoVersion is used when no config file exists or local.repoVersion is not set.
-const DefaultRepoVersion = "v4.12.0"
+// It tracks the Wazuh version wazctl is built for (from wasabi).
+const DefaultRepoVersion = "v" + wasabi.WazuhAPIVersion
 
 // NewWazuhDockerManager initializes a new WazuhDockerManager.
 // Config is optional: if no .wazctl.yaml exists, defaults are used (e.g. RepoVersion).

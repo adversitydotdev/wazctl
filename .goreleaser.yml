@@ -14,7 +14,7 @@ builds:
       - arm64
     ldflags:
       - -s -w
-      - -X github.com/EpykLab/wazctl/cmd.version={{ .Version }}
+      - -X github.com/adversitydotdev/wazctl/cmd.version={{ .Version }}
 
 archives:
   - formats: [tar.gz]

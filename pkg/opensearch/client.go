@@ -9,7 +9,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/EpykLab/wazctl/config"
+	"github.com/adversitydotdev/wazctl/config"
 )
 
 type IndexerClientConfig struct {

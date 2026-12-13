@@ -5,7 +5,7 @@ import (
 	"strings"
 	"text/template"
 
-	v1 "github.com/EpykLab/wazctl/models/schemas/rules/v1"
+	v1 "github.com/adversitydotdev/wazctl/models/schemas/rules/v1"
 )
 
 const exampleRule = `<rule id="100234" level="3">

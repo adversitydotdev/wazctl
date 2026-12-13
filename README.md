@@ -7,11 +7,11 @@
 
 [](https://golang.org)
 [](https://opensource.org/licenses/MIT)
-[](https://www.google.com/search?q=https://github.com/EpykLab/wazctl/blob/main/CONTRIBUTING.md)
+[](https://www.google.com/search?q=https://github.com/adversitydotdev/wazctl/blob/main/CONTRIBUTING.md)
 
 `wazctl` is a powerful, intuitive command-line interface (CLI) designed to streamline your interactions with the Wazuh Security Platform. Whether you're managing agents, testing new rules, or automating security tasks, `wazctl` is the tool you need to get the job done efficiently.
 
-wazctl is built using [wasabi](https://github.com/EpykLab/wasabi), our Wazuh API SDK, auto-generated from the Wazuh OpenAPI specification.
+wazctl is built using [wasabi](https://github.com/adversitydotdev/wasabi), our Wazuh API SDK, auto-generated from the Wazuh OpenAPI specification.
 
 
 ## Intended Functionality
@@ -26,7 +26,7 @@ The vision for `wazctl` is to provide a comprehensive toolkit for Wazuh administ
 ## Installation
 
 Prebuilt binaries for Linux and macOS (amd64/arm64) are attached to each
-[GitHub release](https://github.com/EpykLab/wazctl/releases). The
+[GitHub release](https://github.com/adversitydotdev/wazctl/releases). The
 `checksums.txt` file is signed with cosign; verify with:
 
 ```bash
@@ -37,10 +37,37 @@ sha256sum --ignore-missing -c checksums.txt
 Or install with `go install`:
 
 ```bash
-go install github.com/EpykLab/wazctl@latest
+go install github.com/adversitydotdev/wazctl@latest
 ```
 
 Make sure your `$(go env GOPATH)/bin` directory is in your system's `PATH`.
+
+## Wazuh compatibility
+
+Each wazctl release is built for **one** Wazuh version: the version of
+[wasabi](https://github.com/adversitydotdev/wasabi) it uses. wasabi's version
+is the Wazuh version it was generated from. `wazctl --version` shows it:
+
+```
+wazctl version 0.6.0 (built for Wazuh 4.12.0)
+```
+
+| Your Wazuh server | Status |
+| --- | --- |
+| same version wazctl is built for | Supported. CI runs wazctl against a real `wazuh-manager` of exactly this version |
+| newer, same major | Usually works, but not guaranteed. Wazuh sometimes changes APIs within a major. wazctl prints a warning |
+| older | Not supported. wazctl prints a warning, and some commands may fail |
+| different major | Not supported. wazctl prints a warning |
+
+**Pick the newest wazctl release built for a Wazuh version `<=` your
+server's version.** Release notes state the Wazuh version for each release.
+`go install ...@latest` gives you the newest wazctl, which targets the newest
+supported Wazuh.
+
+wasabi upgrades (Dependabot PRs in the `wasabi` group) are never
+auto-merged. They are merged only after CI passes, including the integration
+tests against a `wazuh-manager` of the new wasabi version. Merging one changes
+the Wazuh version that wazctl supports.
 
 ## Getting Started
 
@@ -135,7 +162,7 @@ edges:
 
 ## Local environment (Docker) setup
 
-You can run a full Wazuh single-node stack in Docker for development or testing. Config is **optional** for starting the local env: you can run `wazctl localenv docker --start` with no config file; wazctl will use default values (e.g. Wazuh Docker repo version `v4.12.0`).
+You can run a full Wazuh single-node stack in Docker for development or testing. Config is **optional** for starting the local env: you can run `wazctl localenv docker --start` with no config file; wazctl will use default values (e.g. the Wazuh Docker repo version matching the Wazuh version wazctl is built for).
 
 ### Prerequisites
 
@@ -158,7 +185,7 @@ local:
   repoVersion: "v4.12.0"   # must include the leading 'v'; used by localenv docker --start
 ```
 
-If you omit config or leave `local.repoVersion` unset, wazctl uses `v4.12.0`.
+If you omit config or leave `local.repoVersion` unset, wazctl uses the Wazuh version it is built for (see `wazctl --version`).
 
 **After the stack is running: point wazctl at it**
 
@@ -295,7 +322,7 @@ This project is under active development. Here is a look at what's done and what
   * [x] **Pre-compiled Binaries** for Linux/macOS, signed with cosign.
   * [x] **CI + automated releases** (GitHub Actions, release-please, goreleaser).
   * [ ] **Nightly integration tests** against the latest Wazuh 4.x.
-  * [ ] **Automated wasabi regeneration** when Wazuh ships a new release.
+  * [x] **Automated wasabi regeneration** when Wazuh ships a new release.
   ...and much more.
 
 ## How to Contribute

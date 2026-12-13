@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
-	api "github.com/EpykLab/wasabi"
-	"github.com/EpykLab/wazctl/config"
+	api "github.com/adversitydotdev/wasabi/v4"
+	"github.com/adversitydotdev/wazctl/config"
 )
 
 type WazuhClientMethods interface {
@@ -92,8 +93,24 @@ func WazctlClientFactory() (*WazctlClient, error) {
 		return nil, err
 	}
 
-	return &WazctlClient{
+	ctl := &WazctlClient{
 		Client: api.NewAPIClient(cfg),
 		Ctx:    context.WithValue(context.Background(), api.ContextAccessToken, token),
-	}, nil
+	}
+	ctl.warnIfIncompatible()
+	return ctl, nil
+}
+
+// warnIfIncompatible prints a warning to stderr when the server's Wazuh
+// version falls outside what this build supports. Best effort: failures to
+// query the version are ignored so they never block a command.
+func (ctl *WazctlClient) warnIfIncompatible() {
+	info, _, err := ctl.Client.APIInfoAPI.ApiControllersDefaultControllerDefaultInfo(ctl.Ctx).Execute()
+	if err != nil {
+		return
+	}
+	data := info.GetData()
+	if w := CompatibilityWarning(data.GetApiVersion()); w != "" {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
 }
