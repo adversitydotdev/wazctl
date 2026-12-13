@@ -1,7 +1,7 @@
 package actions
 
 import (
-	"github.com/EpykLab/wazctl/pkg/opensearch"
+	"github.com/adversitydotdev/wazctl/pkg/opensearch"
 )
 
 type IndexerClient struct {

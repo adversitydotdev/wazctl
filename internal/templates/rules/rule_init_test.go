@@ -3,7 +3,7 @@ package rules
 import (
 	"testing"
 
-	v1 "github.com/EpykLab/wazctl/models/schemas/rules/v1"
+	v1 "github.com/adversitydotdev/wazctl/models/schemas/rules/v1"
 	"gopkg.in/yaml.v3"
 )
 

@@ -31,8 +31,49 @@ jobs:
           git diff --exit-code go.mod go.sum
 
       - run: go vet ./...
+      - run: go vet -tags integration ./integration/
 
       - run: go test -race ./...
+
+  integration:
+    # Runs wazctl against a real wazuh-manager of exactly the Wazuh version
+    # wazctl is built for (= the wasabi version in go.mod). On wasabi bump PRs
+    # this proves the new client still works before merge.
+    name: integration (real wazuh-manager)
+    runs-on: ubuntu-latest
+    env:
+      WAZUH_HOST: localhost
+      WAZUH_PORT: "55000"
+      WAZUH_USER: wazuh-wui
+      WAZUH_PASSWORD: MyS3cr37P450r.*-
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: start wazuh-manager matching wasabi
+        run: |
+          v=$(go list -m -f '{{.Version}}' github.com/adversitydotdev/wasabi/v4)
+          v=${v#v}
+          echo "Wazuh $v"
+          docker run -d --name wazuh -p 55000:55000 \
+            -e API_USERNAME="$WAZUH_USER" -e API_PASSWORD="$WAZUH_PASSWORD" \
+            -e INDEXER_URL=https://localhost:9200 -e INDEXER_USERNAME=admin -e INDEXER_PASSWORD=admin \
+            -e FILEBEAT_SSL_VERIFICATION_MODE=none \
+            "wazuh/wazuh-manager:$v"
+          for i in $(seq 1 60); do
+            [ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:55000/ || true)" = 401 ] && exit 0
+            sleep 5
+          done
+          echo "::error::Wazuh API not ready after 300s"; exit 1
+
+      - run: go test -count=1 -tags integration -v ./integration/
+
+      - name: manager logs
+        if: failure()
+        run: docker logs wazuh 2>&1 | tail -200 || true
 
   snapshot:
     runs-on: ubuntu-latest

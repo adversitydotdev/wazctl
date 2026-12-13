@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/EpykLab/wazctl/models/configurations"
+	"github.com/adversitydotdev/wazctl/models/configurations"
 )
 
 func TestNew(t *testing.T) {

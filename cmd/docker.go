@@ -22,8 +22,8 @@ THE SOFTWARE.
 package cmd
 
 import (
-	"github.com/EpykLab/wazctl/internal/instance/local/docker"
-	"github.com/EpykLab/wazctl/internal/printers"
+	"github.com/adversitydotdev/wazctl/internal/instance/local/docker"
+	"github.com/adversitydotdev/wazctl/internal/printers"
 	"github.com/spf13/cobra"
 )
 

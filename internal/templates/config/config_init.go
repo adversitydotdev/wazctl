@@ -2,7 +2,7 @@ package config
 
 import (
 	"bytes"
-	"github.com/EpykLab/wazctl/models/configurations"
+	"github.com/adversitydotdev/wazctl/models/configurations"
 	"text/template"
 )
 

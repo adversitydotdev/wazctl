@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/EpykLab/wazctl/internal/files"
-	"github.com/EpykLab/wazctl/models/configurations"
+	"github.com/adversitydotdev/wazctl/internal/files"
+	"github.com/adversitydotdev/wazctl/models/configurations"
 	"gopkg.in/yaml.v3"
 )
 

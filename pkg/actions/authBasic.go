@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/EpykLab/wazctl/models/configurations"
+	"github.com/adversitydotdev/wazctl/models/configurations"
 )
 
 type Response struct {

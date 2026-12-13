@@ -24,8 +24,8 @@ package cmd
 import (
 	"log"
 
-	"github.com/EpykLab/wazctl/internal/files"
-	"github.com/EpykLab/wazctl/internal/templates/config"
+	"github.com/adversitydotdev/wazctl/internal/files"
+	"github.com/adversitydotdev/wazctl/internal/templates/config"
 	"github.com/spf13/cobra"
 )
 

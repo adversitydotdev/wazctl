@@ -25,8 +25,8 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/EpykLab/wazctl/internal/files"
-	"github.com/EpykLab/wazctl/internal/templates/rules"
+	"github.com/adversitydotdev/wazctl/internal/files"
+	"github.com/adversitydotdev/wazctl/internal/templates/rules"
 	"github.com/spf13/cobra"
 )
 

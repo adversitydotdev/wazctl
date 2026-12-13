@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EpykLab/wazctl/models/configurations"
+	"github.com/adversitydotdev/wazctl/models/configurations"
 )
 
 func configFor(t *testing.T, srv *httptest.Server) configurations.WazuhCtlConfig {

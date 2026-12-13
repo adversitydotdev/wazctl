@@ -24,9 +24,9 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/EpykLab/wazctl/config"
-	"github.com/EpykLab/wazctl/internal/printers"
-	"github.com/EpykLab/wazctl/pkg/actions"
+	"github.com/adversitydotdev/wazctl/config"
+	"github.com/adversitydotdev/wazctl/internal/printers"
+	"github.com/adversitydotdev/wazctl/pkg/actions"
 	"github.com/spf13/cobra"
 )
 
