@@ -23,9 +23,9 @@ package cmd
 
 import (
 	"fmt"
-	"log"
 
 	"github.com/EpykLab/wazctl/config"
+	"github.com/EpykLab/wazctl/internal/printers"
 	"github.com/EpykLab/wazctl/pkg/actions"
 	"github.com/spf13/cobra"
 )
@@ -38,12 +38,15 @@ var authCmd = &cobra.Command{
 
 		conf, err := config.New()
 		if err != nil {
-			log.Println(err)
+			printers.Fatal(err)
 		}
 
-		resp := actions.AuthWithUsernameAndPassword(*conf).JWT().String()
+		token, err := actions.AuthWithUsernameAndPassword(*conf)
+		if err != nil {
+			printers.Fatal(err)
+		}
 
-		fmt.Println(resp)
+		fmt.Println(token)
 	},
 }
 

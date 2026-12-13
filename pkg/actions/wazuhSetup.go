@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strings"
 
 	api "github.com/EpykLab/wasabi"
 	"github.com/EpykLab/wazctl/config"
@@ -76,24 +75,25 @@ func WazuhConfig() (*api.Configuration, error) {
 	return cfg, nil
 }
 
-func WazctlClientFactory() *WazctlClient {
+func WazctlClientFactory() (*WazctlClient, error) {
 
 	conf, err := config.New()
 	if err != nil {
-		log.Println(err)
+		return nil, fmt.Errorf("failed to load config: %w", err)
 	}
 
-	token := AuthWithUsernameAndPassword(*conf).JWT().String()
-
-	config, err := WazuhConfig()
+	token, err := AuthWithUsernameAndPassword(*conf)
 	if err != nil {
-		log.Println(err)
+		return nil, err
+	}
+
+	cfg, err := WazuhConfig()
+	if err != nil {
+		return nil, err
 	}
 
 	return &WazctlClient{
-		Client: api.NewAPIClient(config),
-		Ctx: context.WithValue(context.Background(),
-			api.ContextAccessToken,
-			strings.TrimSpace(token)),
-	}
+		Client: api.NewAPIClient(cfg),
+		Ctx:    context.WithValue(context.Background(), api.ContextAccessToken, token),
+	}, nil
 }

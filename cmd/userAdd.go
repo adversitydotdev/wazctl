@@ -23,7 +23,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/EpykLab/wazctl/internal/printers"
 	"github.com/EpykLab/wazctl/pkg/actions"
@@ -42,15 +41,17 @@ var useraddCmd = &cobra.Command{
 
 		switch components {
 		case "wazuh":
-			client := actions.WazctlClientFactory()
+			client, err := actions.WazctlClientFactory()
+			if err != nil {
+				printers.Fatal(err)
+			}
 			printers.PrintJsonFormattedOrError(client.CreateNewUserInWazuhManager(&actions.CreateNewWazuhUserOptions{
 				Username: username,
 				Password: password,
 			}))
 		case "indexer":
 			if role == "" {
-				fmt.Printf("no role provided. use the [-r --role] flag to define the role the new user should have")
-				os.Exit(1)
+				printers.Fatal(fmt.Errorf("no role provided. use the [-r --role] flag to define the role the new user should have"))
 			}
 
 			client := actions.IndexerClientFactory()
@@ -65,8 +66,7 @@ var useraddCmd = &cobra.Command{
 				},
 			}))
 		default:
-			fmt.Print("component option not recognized. Must be one of [wazuh, indexer]")
-			os.Exit(1)
+			printers.Fatal(fmt.Errorf("component option not recognized. Must be one of [wazuh, indexer]"))
 		}
 	},
 }

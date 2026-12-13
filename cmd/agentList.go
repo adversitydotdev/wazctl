@@ -33,7 +33,10 @@ var agentsListCmd = &cobra.Command{
 	Short: "list agents enrolled in the wazuh manager",
 	Run: func(cmd *cobra.Command, args []string) {
 
-		client := actions.WazctlClientFactory()
+		client, err := actions.WazctlClientFactory()
+		if err != nil {
+			printers.Fatal(err)
+		}
 
 		printers.PrintJsonFormattedOrError(client.GetAllAgentsFromWazuhManager())
 	},

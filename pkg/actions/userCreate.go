@@ -34,19 +34,22 @@ func (ctl *WazctlClient) CreateNewUserInWazuhManager(opts *CreateNewWazuhUserOpt
 	waitForComplete := true
 	newUser := wasabi.NewApiControllersSecurityControllerCreateUserRequest(opts.Username, opts.Password)
 
-	resp, _, err := ctl.Client.SecurityAPI.ApiControllersSecurityControllerCreateUser(ctl.Ctx).
+	resp, httpResp, err := ctl.Client.SecurityAPI.ApiControllersSecurityControllerCreateUser(ctl.Ctx).
 		Pretty(pretty).
 		WaitForComplete(waitForComplete).
 		ApiControllersSecurityControllerCreateUserRequest(*newUser).
 		Execute()
 	if err != nil {
-		return nil, fmt.Errorf(fmt.Sprintf("Error when calling `SecurityAPI.ApiControllersSecurityControllerCreateUser``: %v\n", err))
+		return nil, apiError("create wazuh user", httpResp, err)
 	}
 
 	return resp.MarshalJSON()
 }
 
 func (ctl *IndexerClient) CreateNewUserInOSIndexer(opts *CreateNewIndexerUserOptions) ([]byte, error) {
+	if len(opts.Users) == 0 {
+		return nil, fmt.Errorf("create indexer user: no username provided")
+	}
 
 	userPayload := opensearch.NewUserPayload{
 		Attributes: struct {
@@ -63,6 +66,9 @@ func (ctl *IndexerClient) CreateNewUserInOSIndexer(opts *CreateNewIndexerUserOpt
 		opts.Users[0])
 
 	request, err := ctl.oSConfig.IndexerApiRequest(userPayload, uri, http.MethodPut)
+	if err != nil {
+		return nil, fmt.Errorf("create indexer user: %w", err)
+	}
 
 	resp, err := ctl.oSConfig.Client.Do(request)
 	if err != nil {
@@ -70,5 +76,13 @@ func (ctl *IndexerClient) CreateNewUserInOSIndexer(opts *CreateNewIndexerUserOpt
 	}
 	defer resp.Body.Close()
 
-	return io.ReadAll(resp.Body)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("create indexer user: %s: %s", resp.Status, body)
+	}
+
+	return body, nil
 }

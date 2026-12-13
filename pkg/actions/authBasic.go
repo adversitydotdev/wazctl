@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
+	"strings"
 
 	"github.com/EpykLab/wazctl/models/configurations"
 )
@@ -18,67 +18,52 @@ type Response struct {
 	Error int `json:"error"`
 }
 
-type Auth struct {
-	b []byte
-}
+// AuthWithUsernameAndPassword authenticates against the Wazuh manager API and
+// returns the JWT.
+func AuthWithUsernameAndPassword(config configurations.WazuhCtlConfig) (string, error) {
+	wc := config.WazuhInstanceConfigurations
 
-func AuthWithUsernameAndPassword(config configurations.WazuhCtlConfig) *Auth {
-	// Replace these with your actual values
-
-	// Create the request
 	url := fmt.Sprintf("%s://%s:%s/security/user/authenticate",
-		config.WazuhInstanceConfigurations.Protocol,
-		config.WazuhInstanceConfigurations.Endpoint,
-		config.WazuhInstanceConfigurations.Port)
+		wc.Protocol, wc.Endpoint, wc.Port)
 
-	req, err := http.NewRequest("POST", url, nil)
+	req, err := http.NewRequest(http.MethodPost, url, nil)
 	if err != nil {
-		fmt.Printf("Error creating request: %v\n", err)
-		return nil
+		return "", fmt.Errorf("creating auth request: %w", err)
 	}
 
-	// Set basic authentication
-	req.SetBasicAuth(config.WuiUsername, config.WuiPassword)
+	req.SetBasicAuth(wc.WuiUsername, wc.WuiPassword)
 
-	// Create HTTP client with InsecureSkipVerify to mimic -k (insecure)
 	client := &http.Client{
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: wc.SkipTlsVerify},
 		},
 	}
 
-	// Send the request
 	resp, err := client.Do(req)
 	if err != nil {
-		fmt.Printf("Error sending request: %v\n", err)
-		return nil
+		return "", fmt.Errorf("sending auth request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	// Read the response
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		fmt.Printf("Error reading response: %v\n", err)
-		return nil
+		return "", fmt.Errorf("reading auth response: %w", err)
 	}
 
-	return &Auth{b: body}
-}
-
-func (a *Auth) JWT() *Auth {
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("authentication failed: %s: %s",
+			resp.Status, strings.TrimSpace(string(body)))
+	}
 
 	var response Response
-
-	err := json.Unmarshal(a.b, &response)
-	if err != nil {
-		log.Println(err)
+	if err := json.Unmarshal(body, &response); err != nil {
+		return "", fmt.Errorf("parsing auth response: %w", err)
 	}
 
-	return &Auth{
-		b: []byte(response.Data.Token),
+	token := strings.TrimSpace(response.Data.Token)
+	if token == "" {
+		return "", fmt.Errorf("authentication response contained no token")
 	}
-}
 
-func (a *Auth) String() string {
-	return string(a.b)
+	return token, nil
 }
