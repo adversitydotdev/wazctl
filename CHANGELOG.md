@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/adversitydotdev/wazctl/compare/v0.5.0...v0.6.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* module is now github.com/adversitydotdev/wazctl (`go install github.com/adversitydotdev/wazctl@latest`).
+
+### Features
+
+* adversitydotdev module paths; target wasabi v4 (Wazuh 4.12.0) ([ed6532c](https://github.com/adversitydotdev/wazctl/commit/ed6532c32db78756ccf7ba4dd5a975524a63b884))
+
 ## [0.5.0](https://github.com/adversitydotdev/wazctl/compare/v0.4.2...v0.5.0) (2026-12-13)
 
 
