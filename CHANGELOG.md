@@ -1,0 +1,29 @@
+# Changelog
+
+## [0.5.0](https://github.com/adversitydotdev/wazctl/compare/v0.4.2...v0.5.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **rules:** rule test files now use camelCase keys throughout. Rename `expected_outcome` to `expectedOutcome` in existing rule files. The JSON schema keys changed to match (`rule_id` → `ruleId`, `rule_name` → `ruleName`, `rule_author` → `ruleAuthor`, `rule_content` → `ruleContent`). ([4589a43](https://github.com/adversitydotdev/wazctl/commit/4589a43))
+* **auth:** `wazuh.skipTlsVerify` is now honored when authenticating; previously TLS verification was always skipped. Set `skipTlsVerify: true` for self-signed managers. ([78756a3](https://github.com/adversitydotdev/wazctl/commit/78756a3))
+* **localenv:** `localenv docker` now requires exactly one of `--start`, `--stop`, `--clean`. ([d133093](https://github.com/adversitydotdev/wazctl/commit/d133093))
+
+
+### Features
+
+* add CI, release-please releases, and --version flag ([d59438a](https://github.com/adversitydotdev/wazctl/commit/d59438a3770141f70cb678a8bc55cae346adbab2))
+* **agents:** add `agents restart` and `agents upgrade` commands; both require agent IDs or `--all` ([f21b9a2](https://github.com/adversitydotdev/wazctl/commit/f21b9a2))
+* linux/arm64 release binaries ([d59438a](https://github.com/adversitydotdev/wazctl/commit/d59438a3770141f70cb678a8bc55cae346adbab2))
+
+
+### Bug Fixes
+
+* **auth:** fix panic on network errors and missing config; report HTTP status and empty-token failures instead of printing an empty line ([78756a3](https://github.com/adversitydotdev/wazctl/commit/78756a3))
+* **api:** surface Wazuh API error bodies instead of exiting via `log.Fatalf` or swallowing them ([78756a3](https://github.com/adversitydotdev/wazctl/commit/78756a3))
+* **user:** check status and request errors when creating indexer users ([78756a3](https://github.com/adversitydotdev/wazctl/commit/78756a3))
+* **cli:** errors print to stderr and exit non-zero ([78756a3](https://github.com/adversitydotdev/wazctl/commit/78756a3))
+* **localenv:** no longer calls methods on a nil manager after setup errors ([d133093](https://github.com/adversitydotdev/wazctl/commit/d133093))
+* **rules:** `ruleContent` was mapped to the wrong key; multi-line rule content and commands now scaffold as valid YAML; `ruleAuthor` is optional ([9d4a97b](https://github.com/adversitydotdev/wazctl/commit/9d4a97b), [4589a43](https://github.com/adversitydotdev/wazctl/commit/4589a43))
+* **release:** releases ship a valid `cosign.pub`; v0.4.x shipped an empty key, so their signatures can't be verified. `checksums.txt` is now signed as a sigstore bundle (`checksums.txt.sigstore.json`) ([d59438a](https://github.com/adversitydotdev/wazctl/commit/d59438a3770141f70cb678a8bc55cae346adbab2), [314b1fc](https://github.com/adversitydotdev/wazctl/commit/314b1fc))
+* remove placeholder `--toggle` flag ([d133093](https://github.com/adversitydotdev/wazctl/commit/d133093))
