@@ -22,9 +22,8 @@ THE SOFTWARE.
 package cmd
 
 import (
-	"log"
-
 	"github.com/EpykLab/wazctl/internal/instance/local/docker"
+	"github.com/EpykLab/wazctl/internal/printers"
 	"github.com/spf13/cobra"
 )
 
@@ -34,28 +33,21 @@ var dockerCmd = &cobra.Command{
 	Short: "create a local wazuh instance in docker",
 	Long:  ``,
 	Run: func(cmd *cobra.Command, args []string) {
-		start := cmd.Flag("start").Changed
-		stop := cmd.Flag("stop").Changed
-		clean := cmd.Flag("clean").Changed
 		instance, err := docker.NewWazuhDockerManager()
 		if err != nil {
-			log.Println(err)
+			printers.Fatal(err)
 		}
 
-		if start {
-			if err := instance.Start(); err != nil {
-				log.Println(err)
-			}
+		switch {
+		case cmd.Flag("start").Changed:
+			err = instance.Start()
+		case cmd.Flag("stop").Changed:
+			err = instance.Stop()
+		case cmd.Flag("clean").Changed:
+			err = instance.Clean()
 		}
-		if stop {
-			if err := instance.Stop(); err != nil {
-				log.Println(err)
-			}
-		}
-		if clean {
-			if err := instance.Clean(); err != nil {
-				log.Println(err)
-			}
+		if err != nil {
+			printers.Fatal(err)
 		}
 	},
 }
@@ -64,4 +56,6 @@ func init() {
 	dockerCmd.Flags().Bool("start", false, "spin up wazuh instance")
 	dockerCmd.Flags().Bool("stop", false, "stop wazuh instance")
 	dockerCmd.Flags().Bool("clean", false, "remove wazuh instance")
+	dockerCmd.MarkFlagsOneRequired("start", "stop", "clean")
+	dockerCmd.MarkFlagsMutuallyExclusive("start", "stop", "clean")
 }

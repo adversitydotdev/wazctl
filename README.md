@@ -201,14 +201,14 @@ All commands and flags. Use `wazctl [command] --help` for details.
 
 | Command | Description | Flags |
 |---------|-------------|--------|
-| `wazctl` | Base CLI (no default action) | `-t, --toggle` (misc), `-h, --help` |
+| `wazctl` | Base CLI (no default action) | `-h, --help` |
 | **init** | Scaffold config or rule files | `-h, --help` |
 | `wazctl init config` | Create `.wazctl.yaml` in current directory | (none) |
 | `wazctl init rule` | Create a new rule test YAML file | `-n, --name` (required): base name for the file (e.g. `my_test` → `my_test.yaml`) |
 | **config** | Same as `init config` | (none) |
 | **rule** | Same as `init rule` | `-n, --name` (required) |
 | **localenv** | Launch or manage a local Wazuh instance | `-h, --help` |
-| `wazctl localenv docker` | Run Wazuh in Docker (clone repo, compose) | `--start`: start instance, `--stop`: stop instance, `--clean`: remove instance (volumes) |
+| `wazctl localenv docker` | Run Wazuh in Docker (clone repo, compose) | exactly one of `--start`: start instance, `--stop`: stop instance, `--clean`: remove instance (volumes) |
 | **api** | Wazuh API commands | `-h, --help` |
 | `wazctl api agents list` | List agents enrolled in the manager (JSON) | (none) |
 | **agents** | Same as `api agents` | `-h, --help` |
@@ -280,7 +280,7 @@ This project is under active development. Here is a look at what's done and what
   * [ ] **Expanded Agent Management** (e.g., `restart`, `update`, `remove` agents)
   * [ ] **Enhanced Output Formatting** (Tables, JSON, etc.)
   * [ ] **Broader API Support** (Managing rules, decoders, CDB lists, etc.)
-  * [ ] **Pre-compiled Binaries** for multiple platforms.
+  * [x] **Pre-compiled Binaries** for multiple platforms (goreleaser).
   ...and much more.
 
 ## How to Contribute
