@@ -18,8 +18,9 @@ jobs:
       - id: release
         uses: googleapis/release-please-action@v4
         with:
-          # PAT so the release PR triggers CI (GITHUB_TOKEN-created PRs don't).
-          token: ${{ secrets.GH_TOKEN }}
+          # Optional PAT so the release PR triggers CI (PRs opened with the
+          # built-in token don't). Falls back to the built-in token.
+          token: ${{ secrets.GH_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
@@ -37,7 +38,7 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@v4
 
       - name: Write cosign keys
         env:
@@ -56,5 +57,5 @@ jobs:
           version: "~> v2"
           args: release --clean
         env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
-          COSIGN_PWD: ${{ secrets.COSIGN_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}

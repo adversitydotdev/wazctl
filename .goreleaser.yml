@@ -30,12 +30,14 @@ release:
     - glob: ./cosign.pub
 
 signs:
+  # cosign v3: signature + cert/tlog entry in a single sigstore bundle.
+  # Password comes from COSIGN_PASSWORD in the environment.
   - cmd: cosign
-    stdin: "{{ .Env.COSIGN_PWD }}"
+    signature: "${artifact}.sigstore.json"
     args:
       - sign-blob
       - --key=cosign.key
-      - --output-signature=${signature}
+      - --bundle=${signature}
       - ${artifact}
       - --yes
     artifacts: checksum

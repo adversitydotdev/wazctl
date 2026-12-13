@@ -30,7 +30,7 @@ Prebuilt binaries for Linux and macOS (amd64/arm64) are attached to each
 `checksums.txt` file is signed with cosign; verify with:
 
 ```bash
-cosign verify-blob --key cosign.pub --signature checksums.txt.sig checksums.txt
+cosign verify-blob --key cosign.pub --bundle checksums.txt.sigstore.json checksums.txt
 sha256sum --ignore-missing -c checksums.txt
 ```
 
