@@ -4,22 +4,22 @@
   "description": "Schema for defining Wazuh rule test cases using edge cases with executable commands",
   "type": "object",
   "properties": {
-    "rule_id": {
+    "ruleId": {
       "type": "string",
       "description": "Unique identifier for the Wazuh rule",
       "minLength": 1
     },
-    "rule_name": {
+    "ruleName": {
       "type": "string",
       "description": "Human-readable name of the rule",
       "minLength": 1
     },
-    "rule_author": {
+    "ruleAuthor": {
       "type": "string",
       "description": "Author of the rule",
       "minLength": 1
     },
-    "rule_content": {
+    "ruleContent": {
       "type": "string",
       "description": "XML rule content"
     },
@@ -63,17 +63,17 @@
             "required": ["type", "value"],
             "additionalProperties": false
           },
-          "expected_outcome": {
+          "expectedOutcome": {
             "type": "string",
             "description": "Expected outcome when the command is executed (e.g., rule triggered or not)",
             "minLength": 1
           }
         },
-        "required": ["title", "description", "command", "expected_outcome"],
+        "required": ["title", "description", "command", "expectedOutcome"],
         "additionalProperties": false
       }
     }
   },
-  "required": ["rule_id", "rule_name", "description", "edges"],
+  "required": ["ruleId", "ruleName", "description", "edges"],
   "additionalProperties": false
 }

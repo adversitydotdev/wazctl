@@ -51,10 +51,10 @@ local:
 			HttpDebug:     false,
 		},
 		IndexerInstanceConfiguration: configurations.IndexerInstanceConfiguration{
-			Port:            "9200",
-			Protocol:        "https",
-			SkipTlsVerify:   false,
-			HttpDebug:       false,
+			Port:          "9200",
+			Protocol:      "https",
+			SkipTlsVerify: false,
+			HttpDebug:     false,
 		},
 		LocalInstanceConfiguration: configurations.LocalInstanceConfiguration{
 			RepoVersion: "v4.12.0",

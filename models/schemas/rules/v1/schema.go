@@ -14,16 +14,16 @@ type SchemaJson struct {
 	Edges []SchemaJsonEdgesElem `json:"edges" yaml:"edges" mapstructure:"edges"`
 
 	// Author of the rule
-	RuleAuthor string `json:"rule_author,omitempty" yaml:"ruleAuthor,omitempty" mapstructure:"ruleAuthor,omitempty"`
+	RuleAuthor string `json:"ruleAuthor,omitempty" yaml:"ruleAuthor,omitempty" mapstructure:"ruleAuthor,omitempty"`
 
 	// Unique identifier for the Wazuh rule
-	RuleId string `json:"rule_id" yaml:"ruleId" mapstructure:"ruleId"`
+	RuleId string `json:"ruleId" yaml:"ruleId" mapstructure:"ruleId"`
 
 	// Human-readable name of the rule
-	RuleName string `json:"rule_name" yaml:"ruleName" mapstructure:"ruleName"`
+	RuleName string `json:"ruleName" yaml:"ruleName" mapstructure:"ruleName"`
 
 	// XML Rule content
-	RuleContent string `json:"rule_content,omitempty" yaml:"ruleContent,omitempty" mapstructure:"ruleContent,omitempty"`
+	RuleContent string `json:"ruleContent,omitempty" yaml:"ruleContent,omitempty" mapstructure:"ruleContent,omitempty"`
 }
 
 type SchemaJsonEdgesElem struct {
@@ -34,7 +34,7 @@ type SchemaJsonEdgesElem struct {
 	Description string `json:"description" yaml:"description" mapstructure:"description"`
 
 	// Expected outcome when the command is executed (e.g., rule triggered or not)
-	ExpectedOutcome string `json:"expected_outcome" yaml:"expected_outcome" mapstructure:"expected_outcome"`
+	ExpectedOutcome string `json:"expectedOutcome" yaml:"expectedOutcome" mapstructure:"expectedOutcome"`
 
 	// Title of the edge case
 	Title string `json:"title" yaml:"title" mapstructure:"title"`
@@ -115,8 +115,8 @@ func (j *SchemaJsonEdgesElem) UnmarshalJSON(value []byte) error {
 	if _, ok := raw["description"]; raw != nil && !ok {
 		return fmt.Errorf("field description in SchemaJsonEdgesElem: required")
 	}
-	if _, ok := raw["expected_outcome"]; raw != nil && !ok {
-		return fmt.Errorf("field expected_outcome in SchemaJsonEdgesElem: required")
+	if _, ok := raw["expectedOutcome"]; raw != nil && !ok {
+		return fmt.Errorf("field expectedOutcome in SchemaJsonEdgesElem: required")
 	}
 	if _, ok := raw["title"]; raw != nil && !ok {
 		return fmt.Errorf("field title in SchemaJsonEdgesElem: required")
@@ -130,7 +130,7 @@ func (j *SchemaJsonEdgesElem) UnmarshalJSON(value []byte) error {
 		return fmt.Errorf("field %s length: must be >= %d", "description", 1)
 	}
 	if len(plain.ExpectedOutcome) < 1 {
-		return fmt.Errorf("field %s length: must be >= %d", "expected_outcome", 1)
+		return fmt.Errorf("field %s length: must be >= %d", "expectedOutcome", 1)
 	}
 	if len(plain.Title) < 1 {
 		return fmt.Errorf("field %s length: must be >= %d", "title", 1)
@@ -151,11 +151,11 @@ func (j *SchemaJson) UnmarshalJSON(value []byte) error {
 	if _, ok := raw["edges"]; raw != nil && !ok {
 		return fmt.Errorf("field edges in SchemaJson: required")
 	}
-	if _, ok := raw["rule_id"]; raw != nil && !ok {
-		return fmt.Errorf("field rule_id in SchemaJson: required")
+	if _, ok := raw["ruleId"]; raw != nil && !ok {
+		return fmt.Errorf("field ruleId in SchemaJson: required")
 	}
-	if _, ok := raw["rule_name"]; raw != nil && !ok {
-		return fmt.Errorf("field rule_name in SchemaJson: required")
+	if _, ok := raw["ruleName"]; raw != nil && !ok {
+		return fmt.Errorf("field ruleName in SchemaJson: required")
 	}
 	type Plain SchemaJson
 	var plain Plain
@@ -168,14 +168,14 @@ func (j *SchemaJson) UnmarshalJSON(value []byte) error {
 	if plain.Edges != nil && len(plain.Edges) < 1 {
 		return fmt.Errorf("field %s length: must be >= %d", "edges", 1)
 	}
-	if len(plain.RuleAuthor) < 1 {
-		return fmt.Errorf("field %s length: must be >= %d", "rule_author", 1)
+	if _, ok := raw["ruleAuthor"]; ok && len(plain.RuleAuthor) < 1 {
+		return fmt.Errorf("field %s length: must be >= %d", "ruleAuthor", 1)
 	}
 	if len(plain.RuleId) < 1 {
-		return fmt.Errorf("field %s length: must be >= %d", "rule_id", 1)
+		return fmt.Errorf("field %s length: must be >= %d", "ruleId", 1)
 	}
 	if len(plain.RuleName) < 1 {
-		return fmt.Errorf("field %s length: must be >= %d", "rule_name", 1)
+		return fmt.Errorf("field %s length: must be >= %d", "ruleName", 1)
 	}
 	*j = SchemaJson(plain)
 	return nil

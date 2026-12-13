@@ -29,7 +29,7 @@ edges:
       type: {{.Command.Type}}
       value: |-
 {{indent 8 .Command.Value}}
-    expected_outcome: {{.ExpectedOutcome}}
+    expectedOutcome: {{.ExpectedOutcome}}
 {{- end}}
 `
 

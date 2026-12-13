@@ -121,7 +121,7 @@ edges:
       type: bash
       value: |-
         ssh invalid@server
-    expected_outcome: Rule triggers alert
+    expectedOutcome: Rule triggers alert
 ```
 
 ## Local environment (Docker) setup
@@ -266,7 +266,7 @@ wazctl user add -u bob -p secret -c indexer -r all_access
 
 ```bash
 wazctl init rule -n ssh_bruteforce
-# Edit ssh_bruteforce.yaml (ruleId, edges, commands, expected_outcome)
+# Edit ssh_bruteforce.yaml (ruleId, edges, commands, expectedOutcome)
 ```
 
 ## Project Roadmap

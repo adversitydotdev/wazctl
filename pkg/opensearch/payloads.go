@@ -13,4 +13,3 @@ type NewUserPayload struct {
 	OpendistroSecurityRoles []string `json:"opendistro_security_roles,omitempty"`
 	Password                string   `json:"password,omitzero"`
 }
-
