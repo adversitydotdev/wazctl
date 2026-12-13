@@ -34,5 +34,5 @@ var agentsCmd = &cobra.Command{
 func init() {
 	rootCmd.AddCommand(agentsCmd)
 
-	agentsCmd.AddCommand(agentsListCmd)
+	agentsCmd.AddCommand(agentsListCmd, agentsRestartCmd, agentsUpgradeCmd)
 }

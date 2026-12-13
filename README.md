@@ -213,6 +213,8 @@ All commands and flags. Use `wazctl [command] --help` for details.
 | `wazctl api agents list` | List agents enrolled in the manager (JSON) | (none) |
 | **agents** | Same as `api agents` | `-h, --help` |
 | `wazctl agents list` | Same as `api agents list` | (none) |
+| `wazctl agents restart [id...]` | Restart agents by ID (also under `api agents`) | `--all`: restart every agent (required if no IDs) |
+| `wazctl agents upgrade [id...]` | Upgrade agents via WPK (also under `api agents`) | `--all`: every agent, `--version`: target version (default latest), `--force` |
 | **test** | Test connectivity and auth | `-h, --help` |
 | `wazctl test auth` | Authenticate and print JWT | (none) |
 | **user** | Manage users (Wazuh or Indexer) | `-h, --help` |
@@ -277,7 +279,8 @@ This project is under active development. Here is a look at what's done and what
   * [x] **Local Docker environment** (`localenv docker --start/--stop/--clean`)
   * [x] **User management** (`user add` for Wazuh and Indexer)
   * [ ] **Rule Test Execution Engine** (e.g., `wazctl test rule <file.yaml>`)
-  * [ ] **Expanded Agent Management** (e.g., `restart`, `update`, `remove` agents)
+  * [x] **Agent restart / upgrade** (`agents restart`, `agents upgrade`)
+  * [ ] **Agent removal** (`agents remove`)
   * [ ] **Enhanced Output Formatting** (Tables, JSON, etc.)
   * [ ] **Broader API Support** (Managing rules, decoders, CDB lists, etc.)
   * [x] **Pre-compiled Binaries** for multiple platforms (goreleaser).
