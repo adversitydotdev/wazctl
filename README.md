@@ -25,7 +25,16 @@ The vision for `wazctl` is to provide a comprehensive toolkit for Wazuh administ
 
 ## Installation
 
-`wazctl` is built with Go and can be installed using `go install`:
+Prebuilt binaries for Linux and macOS (amd64/arm64) are attached to each
+[GitHub release](https://github.com/EpykLab/wazctl/releases). The
+`checksums.txt` file is signed with cosign; verify with:
+
+```bash
+cosign verify-blob --key cosign.pub --signature checksums.txt.sig checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+```
+
+Or install with `go install`:
 
 ```bash
 go install github.com/EpykLab/wazctl@latest
@@ -283,7 +292,10 @@ This project is under active development. Here is a look at what's done and what
   * [ ] **Agent removal** (`agents remove`)
   * [ ] **Enhanced Output Formatting** (Tables, JSON, etc.)
   * [ ] **Broader API Support** (Managing rules, decoders, CDB lists, etc.)
-  * [x] **Pre-compiled Binaries** for multiple platforms (goreleaser).
+  * [x] **Pre-compiled Binaries** for Linux/macOS, signed with cosign.
+  * [x] **CI + automated releases** (GitHub Actions, release-please, goreleaser).
+  * [ ] **Nightly integration tests** against the latest Wazuh 4.x.
+  * [ ] **Automated wasabi regeneration** when Wazuh ships a new release.
   ...and much more.
 
 ## How to Contribute
@@ -294,7 +306,7 @@ appreciated**. This Wazuh API is huge, so this is a massive undertaking.
 
 1.  **Fork the Project**
 2.  **Create your Feature Branch** (`git checkout -b feature/AmazingFeature`)
-3.  **Commit your Changes** (`git commit -m 'Add some AmazingFeature'`)
+3.  **Commit your Changes** using [Conventional Commits](https://www.conventionalcommits.org/) (`git commit -m 'feat: add some amazing feature'`). Releases and the changelog are generated from commit messages by release-please: `fix:` → patch, `feat:` → minor.
 4.  **Push to the Branch** (`git push origin feature/AmazingFeature`)
 5.  **Open a Pull Request**
 

@@ -27,10 +27,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// version is set at build time via -ldflags "-X github.com/EpykLab/wazctl/cmd.version=..."
+var version = "dev"
+
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
-	Use:   "wazctl",
-	Short: "cli control for wazuh instances",
+	Use:     "wazctl",
+	Short:   "cli control for wazuh instances",
+	Version: version,
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	// Run: func(cmd *cobra.Command, args []string) { },

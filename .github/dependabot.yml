@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "fix(deps)"
+    groups:
+      wasabi:
+        patterns: ["github.com/EpykLab/wasabi"]
+      other:
+        patterns: ["*"]
+        exclude-patterns: ["github.com/EpykLab/wasabi"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"
