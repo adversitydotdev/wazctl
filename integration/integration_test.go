@@ -406,3 +406,42 @@ func TestUsersAndRBACLifecycle(t *testing.T) {
 	_ = runCLI(t, cfgPath, "", "rbac", "policies", "delete", policyID, "--yes")
 	_ = runCLI(t, cfgPath, "", "user", "delete", userID, "--yes")
 }
+
+func TestRuleTestSuiteWorkflow(t *testing.T) {
+	cfgPath := setupConfig(t)
+	suf := uniqueSuffix()
+
+	// 1. Scaffold basic + correlation + json suites into a temp directory
+	basicName := "wazctl_it_basic_" + suf
+	corrName := "wazctl_it_corr_" + suf
+	jsonName := "wazctl_it_json_" + suf
+
+	_ = runCLI(t, cfgPath, "", "init", "rule", basicName, "--dir", "rule_tests", "--template", "basic", "--rule-id", "100992")
+	_ = runCLI(t, cfgPath, "", "init", "rule", corrName, "--dir", "rule_tests", "--template", "correlation", "--rule-id", "100994")
+	_ = runCLI(t, cfgPath, "", "init", "rule", jsonName, "--dir", "rule_tests", "--template", "json", "--rule-id", "100996")
+
+	// 2. Validate offline
+	valOut := runCLI(t, cfgPath, "", "test", "validate", "rule_tests", "-o", "table")
+	if !strings.Contains(valOut, "VALID") || strings.Contains(valOut, "INVALID") {
+		t.Fatalf("unexpected test validate output:\n%s", valOut)
+	}
+
+	// 3. Execute all suites against the live manager with --deploy (and JUnit export)
+	junitPath := filepath.Join("rule_tests", "junit.xml")
+	runOut := runCLI(t, cfgPath, "", "test", "rule", "rule_tests", "--deploy", "-o", "table", "--junit", junitPath)
+	if !strings.Contains(runOut, "PASSED") || strings.Contains(runOut, "FAILED") || strings.Contains(runOut, "ERROR") {
+		t.Fatalf("unexpected test rule output:\n%s", runOut)
+	}
+	junitBytes, err := os.ReadFile(junitPath)
+	if err != nil {
+		t.Fatalf("expected JUnit report at %s: %v", junitPath, err)
+	}
+	if !strings.Contains(string(junitBytes), `failures="0" errors="0"`) {
+		t.Fatalf("unexpected JUnit XML:\n%s", junitBytes)
+	}
+
+	// 4. Scaffold from an existing rule on the live manager (--from-rule)
+	fromRuleName := "wazctl_it_from_rule_" + suf
+	_ = runCLI(t, cfgPath, "", "init", "rule", fromRuleName, "--from-rule", "5710")
+	_ = runCLI(t, cfgPath, "", "test", "validate", fromRuleName+".yaml")
+}

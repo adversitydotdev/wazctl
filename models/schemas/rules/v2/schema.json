@@ -1,0 +1,236 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/adversitydotdev/wazctl/master/models/schemas/rules/v2/schema.json",
+  "title": "Wazuh Rule Test Suite Schema (v2)",
+  "description": "Logtest-first schema for defining deterministic, machine-assertable Wazuh rule and decoder test suites",
+  "type": "object",
+  "required": ["schemaVersion", "name", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 2,
+      "description": "Schema version identifier (must be 2)"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable name of this rule test suite"
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Author or owning team of the rule test suite"
+    },
+    "description": {
+      "type": "string",
+      "description": "Summary of what the rule(s) and test cases verify"
+    },
+    "rules": {
+      "type": "array",
+      "description": "Optional custom Wazuh rule XML fixtures deployed with --deploy",
+      "items": { "$ref": "#/definitions/fixture" }
+    },
+    "decoders": {
+      "type": "array",
+      "description": "Optional custom Wazuh decoder XML fixtures deployed with --deploy",
+      "items": { "$ref": "#/definitions/fixture" }
+    },
+    "lists": {
+      "type": "array",
+      "description": "Optional custom Wazuh CDB list fixtures deployed with --deploy",
+      "items": { "$ref": "#/definitions/fixture" }
+    },
+    "defaults": {
+      "type": "object",
+      "description": "Default logtest parameters applied to every test case unless overridden",
+      "additionalProperties": false,
+      "properties": {
+        "logFormat": { "$ref": "#/definitions/logFormat" },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Default source location reported to wazuh-logtest"
+        }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Test cases executed against wazuh-logtest",
+      "items": { "$ref": "#/definitions/testCase" }
+    }
+  },
+  "definitions": {
+    "logFormat": {
+      "type": "string",
+      "enum": [
+        "syslog",
+        "json",
+        "snort-full",
+        "squid",
+        "eventlog",
+        "eventchannel",
+        "audit",
+        "mysql_log",
+        "postgresql_log",
+        "nmapg",
+        "iis",
+        "command",
+        "full_command",
+        "djb-multilog",
+        "multi-line"
+      ],
+      "description": "Wazuh log_format value passed to PUT /logtest"
+    },
+    "fixture": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional filename used when uploading to the Wazuh manager"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Path to a local XML or CDB file (resolved relative to this YAML file)"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Inline XML or CDB list content"
+        }
+      },
+      "oneOf": [
+        { "required": ["file"] },
+        { "required": ["content"] }
+      ]
+    },
+    "eventInput": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "Raw log event string"
+        },
+        {
+          "type": "object",
+          "required": ["event"],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Raw log event string"
+            },
+            "repeat": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Number of times to send this event (useful for frequency/correlation rules)"
+            },
+            "logFormat": { "$ref": "#/definitions/logFormat" },
+            "location": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "testCase": {
+      "type": "object",
+      "required": ["name", "events", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique name for this test case within the suite"
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional explanation of what this test case verifies"
+        },
+        "skip": {
+          "type": "boolean",
+          "description": "When true, skip execution of this test case"
+        },
+        "stateful": {
+          "type": "boolean",
+          "description": "When true, reuse the wazuh-logtest session token across all events in this case"
+        },
+        "logFormat": { "$ref": "#/definitions/logFormat" },
+        "location": {
+          "type": "string",
+          "minLength": 1
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/eventInput" }
+        },
+        "expect": { "$ref": "#/definitions/expectations" }
+      }
+    },
+    "expectations": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "alert": {
+          "type": "boolean",
+          "description": "Whether wazuh-logtest must raise an alert"
+        },
+        "decoder": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "parent": { "type": "string", "minLength": 1 }
+          }
+        },
+        "rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "notId": { "type": "string", "minLength": 1 },
+            "level": { "type": "integer", "minimum": 0, "maximum": 16 },
+            "minLevel": { "type": "integer", "minimum": 0, "maximum": 16 },
+            "maxLevel": { "type": "integer", "minimum": 0, "maximum": 16 },
+            "groupsContains": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "mitreContains": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "descriptionContains": { "type": "string", "minLength": 1 },
+            "descriptionRegex": { "type": "string", "minLength": 1 },
+            "firedTimes": { "type": "integer", "minimum": 1 },
+            "minFiredTimes": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "data": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Exact string matches against decoded output.data fields (supports dot paths e.g. win.system.eventID)",
+          "additionalProperties": { "type": "string" }
+        },
+        "dataRegex": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Regular expression matches against decoded output.data fields",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

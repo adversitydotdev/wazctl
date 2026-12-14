@@ -20,7 +20,7 @@ The vision for `wazctl` is to provide a comprehensive toolkit for Wazuh administ
 
   * **Simplified API Interaction:** Authenticate and interact with the Wazuh API using simple commands, abstracting away the complexities of direct API calls.
   * **Agent Management:** Manage the lifecycle of your Wazuh agents directly from your terminal. The tool currently supports listing agents, with plans to expand to other management functions.
-  * **Rule Testing Framework:** A core feature of `wazctl` is its ability to scaffold and (eventually) run test cases for your Wazuh rules. Define edge cases in simple YAML files to ensure your rules work as expected.
+  * **Rule Testing Framework:** Scaffold, validate offline, and execute deterministic test suites for your Wazuh rules and decoders using `wazuh-logtest`. Define positive, negative, and stateful correlation test cases in versioned YAML files with structured assertions and JUnit XML reporting for CI.
   * **Effortless Configuration:** Quickly generate the configuration files needed to connect `wazctl` to your Wazuh manager.
 
 ## Installation
@@ -138,35 +138,75 @@ This command fetches and displays all agents enrolled in the manager.
 
 ### 4. Scaffold a Rule Test
 
-To create a new rule test file, use the `init rule` command. This is perfect
-for building a library of test cases for your custom rules.
+To create a new v2 rule test suite, use the `init rule` command. You can pass a positional name or `-n/--name`, pick a starter template (`basic`, `correlation`, `json`, or `windows`), or scaffold directly from a local rule XML file (`--from-file`) or an existing rule on your manager (`--from-rule`):
 
 ```bash
-wazctl init rule --name "my_suspicious_login_test"
+wazctl init rule ssh_invalid_user
+# Or scaffold a stateful brute-force correlation suite into a directory:
+wazctl init rule ssh_bruteforce --template correlation --dir tests/
+# Or scaffold from an existing local XML file or live manager rule:
+wazctl init rule custom_test --from-file ./rules/100100-custom.xml
+wazctl init rule sshd_5710_test --from-rule 5710
 ```
 
-This generates a YAML file named `my_suspicious_login_test.yaml` with a
-pre-defined structure, ready for you to customize:
+`wazctl init rule ssh_invalid_user` generates `ssh_invalid_user.yaml` with an inline JSON Schema hint (for VS Code / JetBrains autocomplete), valid `<group><rule>` XML, and both positive and negative `wazuh-logtest` cases:
 
 ```yaml
-ruleId: rule_001
-ruleName: Unauthorized Access
-ruleAuthor: John Doe
-ruleContent: |-
-  <rule id="100234" level="3">
-      <if_sid>230</if_sid>
-      ...
-   </rule>
-description: Tests unauthorized access attempts
-edges:
-  - title: Invalid Login
-    description: Simulate invalid login attempt
-    command:
-      type: bash
-      value: |-
-        ssh invalid@server
-    expectedOutcome: Rule triggers alert
+# yaml-language-server: $schema=https://raw.githubusercontent.com/adversitydotdev/wazctl/master/models/schemas/rules/v2/schema.json
+schemaVersion: 2
+name: ssh_invalid_user
+description: Verify custom SSH invalid-user rule matches invalid logins and ignores accepted logins
+rules:
+  - name: ssh_invalid_user.xml
+    content: |
+      <group name="local,sshd,">
+        <rule id="100100" level="5">
+          <if_sid>5710</if_sid>
+          <description>Custom alert: SSH login attempt for invalid user $(dstuser) from $(srcip)</description>
+        </rule>
+      </group>
+defaults:
+  logFormat: syslog
+  location: /var/log/auth.log
+cases:
+  - name: invalid_user_triggers_custom_rule
+    description: Failed SSH login for a non-existent user matches rule 100100
+    events:
+      - 'Dec 13 10:00:00 host sshd[12345]: Failed password for invalid user admin from 203.0.113.10 port 51234 ssh2'
+    expect:
+      alert: true
+      decoder:
+        name: sshd
+      rule:
+        id: "100100"
+        level: 5
+        groupsContains:
+          - local
+          - sshd
+      data:
+        dstuser: admin
+        srcip: 203.0.113.10
+  - name: accepted_publickey_does_not_trigger
+    description: Legitimate SSH publickey authentication must not fire rule 100100
+    events:
+      - 'Dec 13 10:00:05 host sshd[12346]: Accepted publickey for alice from 203.0.113.10 port 51235 ssh2'
+    expect:
+      decoder:
+        name: sshd
+      rule:
+        notId: "100100"
 ```
+
+Validate your test files and referenced XML/CDB fixtures offline, then execute them against your Wazuh manager's `logtest` engine (`--deploy` temporarily uploads declared `rules`, `decoders`, and `lists` fixtures and cleans them up automatically afterward):
+
+```bash
+wazctl test validate ssh_invalid_user.yaml -o table
+wazctl test rule ssh_invalid_user.yaml --deploy -o table
+# In CI, run an entire directory and export JUnit XML:
+wazctl test rule ./tests/ --deploy --junit report.xml
+```
+
+Use `wazctl init rule --schema` to print the embedded v2 JSON Schema, `--stdout` to preview without writing a file, or `--force` to overwrite an existing file.
 
 ## Local environment (Docker) setup
 
@@ -260,7 +300,7 @@ Available on every command:
 | `wazctl` | Base CLI (no default action) | `-h, --help`, `-v, --version` |
 | **init** | Scaffold config or rule files | `-h, --help` |
 | `wazctl init config` | Create `.wazctl.yaml` (mode `0600`) | `-p, --path`, `--force` |
-| `wazctl init rule` | Create a new rule test YAML file | `-n, --name` (required), `--force` |
+| `wazctl init rule [name]` | Create a v2 rule test suite YAML file | `-n, --name`, `-d, --dir`, `-t, --template` (`basic\|correlation\|json\|windows`), `--author`, `--rule-id`, `--from-file`, `--from-rule`, `--stdout`, `--schema`, `--force` |
 | **agents** (`agent`) | Manage Wazuh agents (also under `api agents`) | `-h, --help` |
 | `wazctl agents list` | List agents enrolled in the manager | `--status`, `--group`, `--search`, `--sort`, `--q`, `--limit`, `--offset` |
 | `wazctl agents summary` | Fleet connection, config sync, and OS summary | (global flags) |
@@ -288,7 +328,7 @@ Available on every command:
 | **rbac** | Manage Wazuh RBAC roles and policies | `roles list\|create\|delete`, `roles policy assign\|remove`, `policies list\|create\|delete` |
 | **api** | Direct Wazuh API access | `api request <METHOD> <path> [-q k=v] [-d body \| -f file] [--content-type] [--raw]`, `api agents ...` |
 | **localenv** | Launch or manage a local Wazuh instance | `docker start [--version] [--no-wait]`, `docker stop`, `docker clean [-y]` |
-| **test** | Test connectivity and auth | `test auth [--info]` |
+| **test** | Test connectivity, validate, and run rule test suites | `test auth [--info]`, `test validate <file\|dir...>`, `test rule <file\|dir...> [--deploy] [--validate-only] [--filter] [--fail-fast] [--junit]` |
 | **help** / **completion** | Help and shell completions | `bash\|zsh\|fish\|powershell` |
 
 Config file search order: `--config` / `WAZCTL_CONFIG`, then `.wazctl.yaml` (current dir), then `~/.wazctl.yaml`, then `~/.config/wazctl.yaml`.
@@ -330,23 +370,24 @@ printf '%s' "$NEW_PASS" | wazctl user add -u bob --password-stdin -c indexer -r 
 # -r/--role is required when component is indexer (repeatable or comma-separated)
 ```
 
-### Scaffold and customize a rule test
+### Scaffold, validate, and run a rule test suite
 
 ```bash
-wazctl init rule -n ssh_bruteforce
-# Edit ssh_bruteforce.yaml (ruleId, edges, commands, expectedOutcome)
+wazctl init rule ssh_bruteforce --template correlation --dir tests/
+wazctl test validate tests/ -o table
+wazctl test rule tests/ --deploy -o table --junit report.xml
 ```
 
 ## Project Roadmap
 
 This project is under active development. Here is a look at what's done and what's planned.
 
-  * [x] **Initial Setup Commands** (`init config`, `init rule` or `config`, `rule`)
+  * [x] **Initial Setup Commands** (`init config`, `init rule`)
   * [x] **Authentication** (`test auth`)
   * [x] **List Wazuh Agents** (`api agents list` or `agents list`)
   * [x] **Local Docker environment** (`localenv docker --start/--stop/--clean`)
   * [x] **User management** (`user add` for Wazuh and Indexer)
-  * [ ] **Rule Test Execution Engine** (e.g., `wazctl test rule <file.yaml>`)
+  * [x] **Rule Test Execution Engine** (`wazctl test validate`, `wazctl test rule <file|dir...> --deploy --junit`)
   * [x] **Agent restart / upgrade** (`agents restart`, `agents upgrade`)
   * [x] **Agent removal** (`agents remove`)
   * [x] **Enhanced Output Formatting** (`-o json|yaml|table`)
