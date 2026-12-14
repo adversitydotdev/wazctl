@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/adversitydotdev/wazctl/compare/v0.8.0...v0.9.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** default output format to table instead of json ([#12](https://github.com/adversitydotdev/wazctl/issues/12))
+
+### Features
+
+* **agents:** support deploy one-liner and API enrollment methods ([#10](https://github.com/adversitydotdev/wazctl/issues/10)) ([5b52868](https://github.com/adversitydotdev/wazctl/commit/5b52868afebb68b86069e56f64e25b6b7687d942))
+* **cli:** default output format to table instead of json ([#12](https://github.com/adversitydotdev/wazctl/issues/12)) ([a0ed991](https://github.com/adversitydotdev/wazctl/commit/a0ed991c37ddf6307773ee26664dec9e069833e3))
+
 ## [0.8.0](https://github.com/adversitydotdev/wazctl/compare/v0.7.0...v0.8.0) (2026-12-14)
 
 
