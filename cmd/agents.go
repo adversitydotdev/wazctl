@@ -151,9 +151,9 @@ func newAgentsAddCmd(app *App) *cobra.Command {
       wazuh-authd (port 1515). Manager host and agent version default from your
       wazctl config and live manager API, or pass --manager and --version to
       generate commands offline.`,
-		Example: `  # Pre-register an agent via the manager API (returns ID + base64 key)
+		Example: `  # Pre-register an agent via the manager API (returns ID, base64 key, and import command)
   wazctl agents add --name web-prod-01
-  wazctl agents add --name db-prod-01 --ip 10.20.30.40 -o table
+  wazctl agents add --name db-prod-01 --ip 10.20.30.40 -o json
 
   # Generate a Dashboard-style all-in-one install + auto-enrollment command
   wazctl agents add --method deploy --os macos --name test1
