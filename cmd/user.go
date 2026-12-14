@@ -204,6 +204,9 @@ func newUserWhoamiCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if includePolicies {
+				return app.print(cmd, info, nil)
+			}
 			return app.print(cmd, info, currentUserTable(info))
 		},
 	}

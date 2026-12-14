@@ -11,7 +11,7 @@ Available on every `wazctl` command:
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--config <path>` | *(auto-discovered)* | Explicit config file path (overrides default search and `WAZCTL_CONFIG`). |
-| `-o, --output <format>` | `json` | Output format: `json`, `yaml`, or `table`. |
+| `-o, --output <format>` | `table` | Output format: `table`, `json`, or `yaml`. |
 | `--timeout <duration>` | `30s` | HTTP request timeout (Go duration syntax, e.g. `10s`, `2m`). |
 | `--verbose` | `false` | Print diagnostic information (such as resolved server URL) to `stderr`. |
 | `--skip-version-check` | `false` | Skip the automatic `GET /` Wazuh version compatibility check. |
@@ -22,12 +22,22 @@ Available on every `wazctl` command:
 
 Every structured command supports three output formats:
 
-=== "JSON (default)"
+=== "Table (default)"
 
-    Indented, machine-parseable JSON written to `stdout` — ideal for `jq`:
+    Aligned, tab-delimited columns for quick terminal inspection (similar to `kubectl`):
 
     ```bash
-    wazctl agents list --status active | jq -r '.affected_items[].name'
+    wazctl agents list
+    ```
+
+    Commands that do not define a custom tabular layout automatically fall back to formatted JSON.
+
+=== "JSON (`-o json`)"
+
+    Indented, machine-parseable JSON written to `stdout` — ideal for `jq` and scripting:
+
+    ```bash
+    wazctl agents list --status active -o json | jq -r '.affected_items[].name'
     ```
 
 === "YAML (`-o yaml`)"
@@ -37,16 +47,6 @@ Every structured command supports three output formats:
     ```bash
     wazctl logtest run -o yaml -e "..."
     ```
-
-=== "Table (`-o table`)"
-
-    Aligned, tab-delimited columns for quick terminal inspection:
-
-    ```bash
-    wazctl agents list -o table
-    ```
-
-    Commands that do not define a custom tabular layout automatically fall back to formatted JSON when `-o table` is requested.
 
 ### Commands with Dedicated Table Layouts
 

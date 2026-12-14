@@ -263,6 +263,19 @@ func TestRuleCLIExitErrorOnAssertionFailure(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "rule tests failed") {
 		t.Fatalf("expected non-zero failure error, got: %v", err)
 	}
+	if !strings.Contains(out.String(), "FAILED") {
+		t.Fatalf("expected table report on stdout even on failure:\n%s", out.String())
+	}
+
+	root = NewRootCmd(app)
+	out.Reset()
+	root.SetOut(&out)
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"test", "rule", "fail_check.yaml", "-o", "json", "--skip-version-check"})
+	err = root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "rule tests failed") {
+		t.Fatalf("expected non-zero failure error in json mode, got: %v", err)
+	}
 	if !strings.Contains(out.String(), `"status": "failed"`) {
 		t.Fatalf("expected JSON report on stdout even on failure:\n%s", out.String())
 	}

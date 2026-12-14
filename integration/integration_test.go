@@ -144,7 +144,7 @@ func TestAgentsLifecycleAndTasks(t *testing.T) {
 
 	// Add -> Key -> Remove
 	agentName := "wazctl-it-agent-" + uniqueSuffix()
-	addOut := runCLI(t, cfgPath, "", "agents", "add", "-n", agentName)
+	addOut := runCLI(t, cfgPath, "", "agents", "add", "-n", agentName, "-o", "json")
 	var addResp struct {
 		Data struct {
 			ID  string `json:"id"`
@@ -310,7 +310,7 @@ func TestGroupsLifecycle(t *testing.T) {
 	}
 
 	// Create temporary agent, assign to group, verify membership, unassign, clean up.
-	addOut := runCLI(t, cfgPath, "", "agents", "add", "-n", agentName)
+	addOut := runCLI(t, cfgPath, "", "agents", "add", "-n", agentName, "-o", "json")
 	var addResp struct {
 		Data struct {
 			ID string `json:"id"`
@@ -340,7 +340,7 @@ func TestUsersAndRBACLifecycle(t *testing.T) {
 	policyName := "wazctl-it-pol-" + suf
 
 	// whoami + list
-	whoami := runCLI(t, cfgPath, "", "user", "whoami", "--policies")
+	whoami := runCLI(t, cfgPath, "", "user", "whoami", "--policies", "-o", "json")
 	if !strings.Contains(whoami, "policies") {
 		t.Fatalf("unexpected user whoami:\n%s", whoami)
 	}

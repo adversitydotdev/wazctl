@@ -41,7 +41,7 @@ type App struct {
 
 func defaultApp() *App {
 	return &App{
-		OutputFormat:     string(printers.FormatJSON),
+		OutputFormat:     string(printers.FormatTable),
 		Timeout:          actions.DefaultTimeout,
 		LoadConfig:       config.Load,
 		NewWazuhClient:   actions.NewWazctlClient,
@@ -123,7 +123,7 @@ func NewRootCmd(app *App) *cobra.Command {
 
 	pf := rootCmd.PersistentFlags()
 	pf.StringVar(&app.ConfigPath, "config", "", "path to config file (overrides default search and WAZCTL_CONFIG)")
-	pf.StringVarP(&app.OutputFormat, "output", "o", app.OutputFormat, "output format: json, yaml, or table")
+	pf.StringVarP(&app.OutputFormat, "output", "o", app.OutputFormat, "output format: table, json, or yaml")
 	pf.DurationVar(&app.Timeout, "timeout", app.Timeout, "HTTP request timeout")
 	pf.BoolVar(&app.Verbose, "verbose", false, "enable verbose diagnostic output on stderr")
 	pf.BoolVar(&app.SkipVersionCheck, "skip-version-check", false, "skip checking Wazuh server version compatibility")

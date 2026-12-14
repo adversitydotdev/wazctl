@@ -22,14 +22,14 @@ const (
 // ParseFormat validates a user-supplied output format string.
 func ParseFormat(s string) (Format, error) {
 	switch Format(strings.ToLower(strings.TrimSpace(s))) {
-	case "", FormatJSON:
+	case "", FormatTable:
+		return FormatTable, nil
+	case FormatJSON:
 		return FormatJSON, nil
 	case FormatYAML:
 		return FormatYAML, nil
-	case FormatTable:
-		return FormatTable, nil
 	default:
-		return "", fmt.Errorf("invalid output format %q: must be one of json, yaml, table", s)
+		return "", fmt.Errorf("invalid output format %q: must be one of table, json, yaml", s)
 	}
 }
 
@@ -44,14 +44,14 @@ type TableData struct {
 // as a fallback for structures without a tabular layout.
 func Print(w io.Writer, format Format, value any, table *TableData) error {
 	switch format {
-	case FormatTable:
+	case "", FormatTable:
 		if table != nil {
 			return writeTable(w, table)
 		}
 		return writeJSON(w, value)
 	case FormatYAML:
 		return writeYAML(w, value)
-	case "", FormatJSON:
+	case FormatJSON:
 		return writeJSON(w, value)
 	default:
 		return fmt.Errorf("unsupported output format %q", format)
