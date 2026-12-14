@@ -93,6 +93,33 @@ func runCLI(t *testing.T, cfgPath string, stdin string, args ...string) string {
 	return out.String()
 }
 
+// waitForAgent polls until a newly added agent is visible in wazuh-db.
+// On Wazuh 4.14+, wazuh-authd writes client.keys asynchronously before
+// wazuh-db indexes the agent, so immediate key/group lookups can briefly 1701.
+func waitForAgent(t *testing.T, cfgPath, agentID string) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		out := runCLI(t, cfgPath, "", "agents", "list", "-o", "json")
+		var list struct {
+			AffectedItems []struct {
+				ID string `json:"id"`
+			} `json:"affected_items"`
+		}
+		if err := json.Unmarshal([]byte(out), &list); err == nil {
+			for _, a := range list.AffectedItems {
+				if a.ID == agentID {
+					return
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for agent %s to appear in wazuh-db; last list:\n%s", agentID, out)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
 func TestServerMatchesSupportedVersion(t *testing.T) {
 	ctl := client(t)
 	info, err := ctl.GetServerInfo(context.Background())
@@ -160,6 +187,7 @@ func TestAgentsLifecycleAndTasks(t *testing.T) {
 	}
 
 	t.Cleanup(func() { cleanupCLI(cfgPath, "agents", "remove", agentID, "--purge", "--yes") })
+	waitForAgent(t, cfgPath, agentID)
 
 	rawKey := strings.TrimSpace(runCLI(t, cfgPath, "", "agents", "key", agentID, "--raw"))
 	if rawKey == "" || rawKey != addResp.Data.Key {
@@ -321,6 +349,7 @@ func TestGroupsLifecycle(t *testing.T) {
 	}
 	agentID := addResp.Data.ID
 	t.Cleanup(func() { cleanupCLI(cfgPath, "agents", "remove", agentID, "--purge", "--yes") })
+	waitForAgent(t, cfgPath, agentID)
 
 	_ = runCLI(t, cfgPath, "", "groups", "assign", groupName, agentID)
 	grpAgents := runCLI(t, cfgPath, "", "groups", "agents", groupName, "-o", "table")
