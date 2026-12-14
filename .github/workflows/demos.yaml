@@ -1,0 +1,46 @@
+name: demos
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - "demos/**"
+      - "scripts/generate-demos.sh"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install VHS and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg ttyd
+          go install github.com/charmbracelet/vhs@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Generate demo GIFs
+        run: ./scripts/generate-demos.sh
+
+      - name: Commit updated assets
+        run: |
+          if git diff --quiet assets/; then
+            echo "No asset changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/
+          git commit -m "docs: regenerate VHS demo GIFs"
+          git push
