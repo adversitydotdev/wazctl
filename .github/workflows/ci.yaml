@@ -88,6 +88,20 @@ jobs:
         if: failure()
         run: docker logs wazuh 2>&1 | tail -200 || true
 
+  integration-gate:
+    # Aggregates the integration matrix under the single stable check name
+    # required by master branch protection, so future min-version bumps never
+    # require updating branch protection rules.
+    name: integration (real wazuh-manager)
+    needs: [integration]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: verify integration matrix passed
+        run: |
+          echo "integration matrix result: ${{ needs.integration.result }}"
+          [ "${{ needs.integration.result }}" = "success" ]
+
   snapshot:
     runs-on: ubuntu-latest
     steps:
