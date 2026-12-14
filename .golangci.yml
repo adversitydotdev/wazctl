@@ -1,0 +1,32 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - gocritic
+    - gosec
+    - misspell
+    - noctx
+  settings:
+    errcheck:
+      exclude-functions:
+        - (io.Closer).Close
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    gosec:
+      excludes:
+        - G402 # InsecureSkipVerify is explicitly configurable via skipTlsVerify
+        - G304 # Config/template file paths are intentionally user-supplied
+        - G204 # Local docker manager intentionally invokes git/docker
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+          - noctx
+      - path: models/schemas/
+        linters:
+          - staticcheck
+          - gocritic
