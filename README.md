@@ -13,6 +13,10 @@
 
 wazctl is built using [wasabi](https://github.com/adversitydotdev/wasabi), our Wazuh API SDK, auto-generated from the Wazuh OpenAPI specification.
 
+<p align="center">
+  <img src="assets/demo-overview.gif" alt="wazctl overview demo — version, auth info, fleet summary, and manager status" width="880" />
+</p>
+
 
 ## Intended Functionality
 
@@ -134,7 +138,11 @@ your connected agents:
 wazctl api agents list
 ```
 
-This command fetches and displays all agents enrolled in the manager.
+This command fetches and displays all agents enrolled in the manager. You can filter by status or group, switch output formats (`-o table|json|yaml`), and inspect loaded detection rules:
+
+<p align="center">
+  <img src="assets/demo-agents.gif" alt="wazctl agents list, filtered queries, and rules list demo" width="880" />
+</p>
 
 ### 4. Scaffold a Rule Test
 
@@ -206,6 +214,10 @@ wazctl test rule ./tests/ --deploy --junit report.xml
 ```
 
 Use `wazctl init rule --schema` to print the embedded v2 JSON Schema, `--stdout` to preview without writing a file, or `--force` to overwrite an existing file.
+
+<p align="center">
+  <img src="assets/demo-rule-testing.gif" alt="wazctl v2 rule test scaffolding, offline validation, logtest execution, and JUnit XML export demo" width="880" />
+</p>
 
 ## Local environment (Docker) setup
 
@@ -369,6 +381,17 @@ printf '%s' "$NEW_PASS" | wazctl user add -u bob --password-stdin -c indexer -r 
 # -r/--role is required when component is indexer (repeatable or comma-separated)
 ```
 
+### Test logs with `logtest` and inspect rule files
+
+```bash
+wazctl logtest run -o yaml -e "Dec 13 10:00:00 host sshd[123]: Failed password for invalid user admin from 203.0.113.10 port 22 ssh2"
+wazctl rules files --limit 5 -o table
+```
+
+<p align="center">
+  <img src="assets/demo-logtest.gif" alt="wazctl logtest run and rules files demo" width="880" />
+</p>
+
 ### Scaffold, validate, and run a rule test suite
 
 ```bash
@@ -410,6 +433,15 @@ appreciated**. This Wazuh API is huge, so this is a massive undertaking.
 5.  **Open a Pull Request**
 
 Please feel free to open an issue with the tag "bug" or "enhancement" as well!
+
+### Regenerating README Demos
+
+All GIFs in `assets/` are codified as [VHS](https://github.com/charmbracelet/vhs) tapes under `demos/tapes/` and rendered against the local deterministic mock server (`demos/mockserver`) using the real `wazctl` binary — no live Wazuh instance or credentials required:
+
+```bash
+./scripts/generate-demos.sh           # regenerate all GIFs into assets/
+./scripts/generate-demos.sh overview  # regenerate a single tape
+```
 
 ## License
 
