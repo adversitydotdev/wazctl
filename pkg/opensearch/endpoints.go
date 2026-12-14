@@ -1,8 +1,6 @@
 package opensearch
 
-type endpoints string
-
 const (
-	// URI for creating new users: CreateNewIdexerUserURI:<new user>
-	CreateNewIdexerUserURI endpoints = "_plugins/_security/api/internalusers"
+	// InternalUsersEndpoint is the OpenSearch Security API path for managing internal users.
+	InternalUsersEndpoint = "_plugins/_security/api/internalusers"
 )

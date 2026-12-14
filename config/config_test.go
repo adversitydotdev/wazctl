@@ -4,12 +4,34 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/adversitydotdev/wazctl/models/configurations"
 )
 
+func isolateEnv(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, k := range []string{
+		"WAZCTL_CONFIG",
+		"WAZCTL_ENDPOINT", "WAZCTL_PORT", "WAZCTL_PROTOCOL",
+		"WAZCTL_USERNAME", "WAZCTL_PASSWORD",
+		"WAZCTL_SKIP_TLS_VERIFY", "WAZCTL_HTTP_DEBUG",
+		"WAZCTL_INDEXER_ENDPOINT", "WAZCTL_INDEXER_PORT", "WAZCTL_INDEXER_PROTOCOL",
+		"WAZCTL_INDEXER_USERNAME", "WAZCTL_INDEXER_PASSWORD",
+		"WAZCTL_INDEXER_SKIP_TLS_VERIFY", "WAZCTL_INDEXER_HTTP_DEBUG",
+		"WAZCTL_LOCAL_REPO_VERSION",
+	} {
+		t.Setenv(k, "")
+		_ = os.Unsetenv(k)
+	}
+	return home
+}
+
 func TestNew(t *testing.T) {
+	isolateEnv(t)
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, ".wazctl.yaml")
 	content := `wazuh:
@@ -31,14 +53,10 @@ indexer:
 local:
   repoVersion: "v4.12.0"
 `
-	if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte(content), 0o600); err != nil {
 		t.Fatalf("write test config: %v", err)
 	}
-	prev, _ := os.Getwd()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("chdir to temp dir: %v", err)
-	}
-	defer func() { _ = os.Chdir(prev) }()
+	t.Chdir(dir)
 
 	want := &configurations.WazuhCtlConfig{
 		WazuhInstanceConfigurations: configurations.WazuhInstanceConfigurations{
@@ -63,34 +81,95 @@ local:
 
 	got, err := New()
 	if err != nil {
-		t.Errorf("New() error = %v", err)
-		return
+		t.Fatalf("New() error = %v", err)
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("New() = %v, want %v", got, want)
+		t.Errorf("New() = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoadMalformedYAMLReturnsError(t *testing.T) {
+	isolateEnv(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".wazctl.yaml"), []byte("wazuh:\n  endpoint: [unclosed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+
+	if _, err := New(); err == nil || !strings.Contains(err.Error(), "parsing config file") {
+		t.Fatalf("New() error = %v, want parse error", err)
+	}
+	if _, err := LoadOptional(); err == nil || !strings.Contains(err.Error(), "parsing config file") {
+		t.Fatalf("LoadOptional() error = %v, want parse error", err)
+	}
+}
+
+func TestLoadExplicitPath(t *testing.T) {
+	isolateEnv(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	custom := filepath.Join(t.TempDir(), "custom.yaml")
+	if err := os.WriteFile(custom, []byte("wazuh:\n  endpoint: custom.local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := Load(custom)
+	if err != nil {
+		t.Fatalf("Load(%q) error = %v", custom, err)
+	}
+	if got.WazuhInstanceConfigurations.Endpoint != "custom.local" ||
+		got.WazuhInstanceConfigurations.Protocol != "https" ||
+		got.WazuhInstanceConfigurations.Port != "55000" {
+		t.Fatalf("unexpected config: %+v", got)
+	}
+
+	if _, err := Load(filepath.Join(dir, "missing.yaml")); err == nil {
+		t.Fatal("expected error for missing explicit config path")
+	}
+}
+
+func TestLoadEnvOnlyAndOverrides(t *testing.T) {
+	isolateEnv(t)
+	t.Chdir(t.TempDir())
+
+	t.Setenv("WAZCTL_ENDPOINT", "env.example.com")
+	t.Setenv("WAZCTL_USERNAME", "envuser")
+	t.Setenv("WAZCTL_PASSWORD", "envpass")
+	t.Setenv("WAZCTL_SKIP_TLS_VERIFY", "true")
+
+	got, err := New()
+	if err != nil {
+		t.Fatalf("New() with env vars error = %v", err)
+	}
+	wc := got.WazuhInstanceConfigurations
+	if wc.Endpoint != "env.example.com" || wc.Port != "55000" || wc.Protocol != "https" ||
+		wc.WuiUsername != "envuser" || wc.WuiPassword != "envpass" || !wc.SkipTlsVerify {
+		t.Fatalf("unexpected env config: %+v", wc)
+	}
+
+	t.Setenv("WAZCTL_SKIP_TLS_VERIFY", "notabool")
+	if _, err := New(); err == nil {
+		t.Fatal("expected error for invalid WAZCTL_SKIP_TLS_VERIFY")
 	}
 }
 
 func TestLoadOptional(t *testing.T) {
 	t.Run("no config returns nil nil", func(t *testing.T) {
-		dir := t.TempDir()
-		prev, _ := os.Getwd()
-		if err := os.Chdir(dir); err != nil {
-			t.Fatalf("chdir: %v", err)
-		}
-		defer func() { _ = os.Chdir(prev) }()
+		isolateEnv(t)
+		t.Chdir(t.TempDir())
 
 		got, err := LoadOptional()
 		if err != nil {
-			t.Errorf("LoadOptional() error = %v", err)
-			return
+			t.Fatalf("LoadOptional() error = %v", err)
 		}
 		if got != nil {
-			t.Errorf("LoadOptional() = %v, want nil when no config", got)
+			t.Errorf("LoadOptional() = %+v, want nil when no config", got)
 		}
 	})
 
 	t.Run("with config returns parsed config", func(t *testing.T) {
+		isolateEnv(t)
 		dir := t.TempDir()
 		configPath := filepath.Join(dir, ".wazctl.yaml")
 		content := `wazuh:
@@ -100,19 +179,14 @@ func TestLoadOptional(t *testing.T) {
 local:
   repoVersion: "v4.11.0"
 `
-		if err := os.WriteFile(configPath, []byte(content), 0600); err != nil {
+		if err := os.WriteFile(configPath, []byte(content), 0o600); err != nil {
 			t.Fatalf("write test config: %v", err)
 		}
-		prev, _ := os.Getwd()
-		if err := os.Chdir(dir); err != nil {
-			t.Fatalf("chdir: %v", err)
-		}
-		defer func() { _ = os.Chdir(prev) }()
+		t.Chdir(dir)
 
 		got, err := LoadOptional()
 		if err != nil {
-			t.Errorf("LoadOptional() error = %v", err)
-			return
+			t.Fatalf("LoadOptional() error = %v", err)
 		}
 		if got == nil {
 			t.Fatal("LoadOptional() = nil, want config")
@@ -123,27 +197,31 @@ local:
 	})
 }
 
-func Test_expandHomeDir(t *testing.T) {
-	type args struct {
-		path string
-	}
+func TestExpandHomeDir(t *testing.T) {
+	home := isolateEnv(t)
+
 	tests := []struct {
-		name    string
-		args    args
-		want    string
-		wantErr bool
+		name string
+		path string
+		want string
 	}{
-		// TODO: Add test cases.
+		{"empty string", "", ""},
+		{"single char", "a", "a"},
+		{"bare tilde", "~", home},
+		{"tilde slash file", "~/.wazctl.yaml", filepath.Join(home, ".wazctl.yaml")},
+		{"tilde slash nested", "~/.config/wazctl.yaml", filepath.Join(home, ".config/wazctl.yaml")},
+		{"relative path", ".wazctl.yaml", ".wazctl.yaml"},
+		{"absolute path", "/etc/wazctl.yaml", "/etc/wazctl.yaml"},
+		{"tilde username untouched", "~other/.wazctl.yaml", "~other/.wazctl.yaml"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := expandHomeDir(tt.args.path)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("expandHomeDir() error = %v, wantErr %v", err, tt.wantErr)
-				return
+			got, err := expandHomeDir(tt.path)
+			if err != nil {
+				t.Fatalf("expandHomeDir(%q) unexpected error: %v", tt.path, err)
 			}
 			if got != tt.want {
-				t.Errorf("expandHomeDir() = %v, want %v", got, tt.want)
+				t.Errorf("expandHomeDir(%q) = %q, want %q", tt.path, got, tt.want)
 			}
 		})
 	}

@@ -62,14 +62,14 @@ var ruleTestTemplate = template.Must(template.New("ruleTest").
 	Funcs(template.FuncMap{"indent": indent}).
 	Parse(ruleTestTmpl))
 
-func render(data v1.SchemaJson) bytes.Buffer {
+func render(data v1.SchemaJson) []byte {
 	var buf bytes.Buffer
 	// Template is static and data is a plain struct; execution can't fail.
 	_ = ruleTestTemplate.Execute(&buf, data)
-	return buf
+	return buf.Bytes()
 }
 
 // ScaffoldFromTempl renders an example rule test file.
-func ScaffoldFromTempl() bytes.Buffer {
+func ScaffoldFromTempl() []byte {
 	return render(exampleData())
 }

@@ -1,7 +1,9 @@
 package docker
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,26 +14,69 @@ import (
 	"github.com/adversitydotdev/wazctl/config"
 )
 
-// WazuhDockerManager manages the Wazuh Docker deployment.
-type WazuhDockerManager struct {
-	RepoURL       string // Git repository URL for Wazuh Docker
-	RepoVersion   string // Version tag (e.g., "v4.12.0")
-	WorkDir       string // Directory to clone the repository into
-	SingleNodeDir string // Path to the single-node directory
-}
-
 // DefaultRepoVersion is used when no config file exists or local.repoVersion is not set.
 // It tracks the Wazuh version wazctl is built for (from wasabi).
 const DefaultRepoVersion = "v" + wasabi.WazuhAPIVersion
 
-// NewWazuhDockerManager initializes a new WazuhDockerManager.
-// Config is optional: if no .wazctl.yaml exists, defaults are used (e.g. RepoVersion).
-func NewWazuhDockerManager() (*WazuhDockerManager, error) {
-	repoVersion := DefaultRepoVersion
-	if conf, err := config.LoadOptional(); err != nil {
-		return nil, fmt.Errorf("loading config: %w", err)
-	} else if conf != nil && conf.LocalInstanceConfiguration.RepoVersion != "" {
-		repoVersion = conf.LocalInstanceConfiguration.RepoVersion
+// ManagerOptions customizes local Wazuh Docker lifecycle management.
+type ManagerOptions struct {
+	ConfigPath  string
+	RepoVersion string
+	Out         io.Writer
+	ErrOut      io.Writer
+}
+
+type commandRunner interface {
+	LookPath(file string) (string, error)
+	Run(ctx context.Context, dir string, stdout, stderr io.Writer, name string, args ...string) error
+	CombinedOutput(ctx context.Context, dir string, name string, args ...string) ([]byte, error)
+}
+
+type execRunner struct{}
+
+func (execRunner) LookPath(file string) (string, error) { return exec.LookPath(file) }
+
+func (execRunner) Run(ctx context.Context, dir string, stdout, stderr io.Writer, name string, args ...string) error {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	return cmd.Run()
+}
+
+func (execRunner) CombinedOutput(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	return cmd.CombinedOutput()
+}
+
+// WazuhDockerManager manages the local Wazuh Docker deployment.
+type WazuhDockerManager struct {
+	RepoURL          string // Git repository URL for Wazuh Docker
+	RepoVersion      string // Version tag (e.g., "v4.12.0")
+	WorkDir          string // Directory to clone the repository into
+	SingleNodeDir    string // Path to the single-node directory
+	Out              io.Writer
+	ErrOut           io.Writer
+	DashboardTimeout time.Duration
+	PollInterval     time.Duration
+
+	runner commandRunner
+}
+
+// NewWazuhDockerManager initializes a WazuhDockerManager.
+// Config is optional: if no .wazctl.yaml exists, defaults are used.
+func NewWazuhDockerManager(opts ManagerOptions) (*WazuhDockerManager, error) {
+	repoVersion := strings.TrimSpace(opts.RepoVersion)
+	if repoVersion == "" {
+		repoVersion = DefaultRepoVersion
+		conf, err := config.LoadOptionalFrom(opts.ConfigPath)
+		if err != nil {
+			return nil, fmt.Errorf("loading config: %w", err)
+		}
+		if conf != nil && strings.TrimSpace(conf.LocalInstanceConfiguration.RepoVersion) != "" {
+			repoVersion = strings.TrimSpace(conf.LocalInstanceConfiguration.RepoVersion)
+		}
 	}
 
 	home, err := os.UserHomeDir()
@@ -39,175 +84,183 @@ func NewWazuhDockerManager() (*WazuhDockerManager, error) {
 		return nil, fmt.Errorf("could not get user home directory: %w", err)
 	}
 	workDir := filepath.Join(home, ".wazuh-docker")
+
+	out := opts.Out
+	if out == nil {
+		out = os.Stdout
+	}
+	errOut := opts.ErrOut
+	if errOut == nil {
+		errOut = os.Stderr
+	}
+
 	return &WazuhDockerManager{
-		RepoURL:       "https://github.com/wazuh/wazuh-docker.git",
-		RepoVersion:   repoVersion,
-		WorkDir:       workDir,
-		SingleNodeDir: filepath.Join(workDir, "single-node"),
+		RepoURL:          "https://github.com/wazuh/wazuh-docker.git",
+		RepoVersion:      repoVersion,
+		WorkDir:          workDir,
+		SingleNodeDir:    filepath.Join(workDir, "single-node"),
+		Out:              out,
+		ErrOut:           errOut,
+		DashboardTimeout: 2 * time.Minute,
+		PollInterval:     5 * time.Second,
+		runner:           execRunner{},
 	}, nil
 }
 
-// ensureGit ensures the git command is available.
-func (m *WazuhDockerManager) ensureGit() error {
-	if _, err := exec.LookPath("git"); err != nil {
+func (m *WazuhDockerManager) ensurePrerequisites(ctx context.Context) error {
+	if _, err := m.runner.LookPath("git"); err != nil {
 		return fmt.Errorf("git not found in PATH; please install Git")
 	}
-	fmt.Println("✅ Git is installed.")
+	if _, err := m.runner.LookPath("docker"); err != nil {
+		return fmt.Errorf("docker not found in PATH; please install Docker")
+	}
+	if _, err := m.runner.CombinedOutput(ctx, "", "docker", "compose", "version"); err != nil {
+		return fmt.Errorf("docker compose is not available: %w", err)
+	}
 	return nil
 }
 
-// cloneRepository clones the Wazuh Docker repository if it doesn't exist.
-func (m *WazuhDockerManager) cloneRepository() error {
-	if _, err := os.Stat(m.WorkDir); !os.IsNotExist(err) {
-		fmt.Printf("✅ Wazuh Docker repository already cloned at %s\n", m.WorkDir)
+// cloneRepository clones the Wazuh Docker repository if it doesn't exist, and
+// warns if an existing checkout is on a different tag than m.RepoVersion.
+func (m *WazuhDockerManager) cloneRepository(ctx context.Context) error {
+	_, err := os.Stat(m.WorkDir)
+	if err == nil {
+		fmt.Fprintf(m.Out, "Wazuh Docker repository already cloned at %s\n", m.WorkDir)
+		if out, tagErr := m.runner.CombinedOutput(ctx, m.WorkDir, "git", "describe", "--tags", "--exact-match"); tagErr == nil {
+			current := strings.TrimSpace(string(out))
+			if current != "" && current != m.RepoVersion {
+				fmt.Fprintf(m.ErrOut, "warning: existing checkout at %s is %s, requested %s (run 'wazctl localenv docker clean' to reset)\n",
+					m.WorkDir, current, m.RepoVersion)
+			}
+		}
+		return nil
+	}
+	if !os.IsNotExist(err) {
+		return fmt.Errorf("checking %s: %w", m.WorkDir, err)
+	}
+
+	fmt.Fprintf(m.Out, "Cloning Wazuh Docker repository (%s) to %s...\n", m.RepoVersion, m.WorkDir)
+	if err := m.runner.Run(ctx, "", m.Out, m.ErrOut, "git", "clone", "-b", m.RepoVersion, "--single-branch", m.RepoURL, m.WorkDir); err != nil {
+		return fmt.Errorf("failed to clone Wazuh Docker repository: %w", err)
+	}
+	return nil
+}
+
+// generateCertificates runs the certificate generation step if certs are missing.
+func (m *WazuhDockerManager) generateCertificates(ctx context.Context) error {
+	adminCert := filepath.Join(m.SingleNodeDir, "config", "wazuh_indexer_ssl_certs", "admin.pem")
+	if _, err := os.Stat(adminCert); err == nil {
+		fmt.Fprintln(m.Out, "Certificates already generated.")
 		return nil
 	}
 
-	fmt.Printf("📥 Cloning Wazuh Docker repository (%s) to %s...\n", m.RepoVersion, m.WorkDir)
-	cmd := exec.Command("git", "clone", "-b", m.RepoVersion, "--single-branch", m.RepoURL, m.WorkDir)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("failed to clone Wazuh Docker repository: %w", err)
-	}
-	fmt.Println("✅ Repository cloned successfully.")
-	return nil
-}
-
-// generateCertificates runs the certificate generation step.
-func (m *WazuhDockerManager) generateCertificates() error {
-	certDir := filepath.Join(m.SingleNodeDir, "config", "wazuh_indexer_ssl_certs")
-	if _, err := os.Stat(certDir); !os.IsNotExist(err) {
-		// Check if key certificate files exist
-		adminCert := filepath.Join(certDir, "admin.pem")
-		if _, err := os.Stat(adminCert); err == nil {
-			fmt.Println("✅ Certificates already generated.")
-			return nil
-		}
-	}
-
-	fmt.Println("🔒 Generating SSL certificates for Wazuh...")
-	cmd := exec.Command("/bin/sh", "-c", "docker compose -f generate-indexer-certs.yml run --no-TTY --rm generator")
-	cmd.Dir = m.SingleNodeDir
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	fmt.Fprintln(m.Out, "Generating SSL certificates for Wazuh...")
+	if err := m.runner.Run(ctx, m.SingleNodeDir, m.Out, m.ErrOut,
+		"docker", "compose", "-f", "generate-indexer-certs.yml", "run", "--no-TTY", "--rm", "generator",
+	); err != nil {
 		return fmt.Errorf("failed to generate certificates: %w", err)
 	}
-	fmt.Println("✅ Certificates generated successfully.")
 	return nil
 }
 
 // Start deploys the Wazuh stack using Docker Compose.
-func (m *WazuhDockerManager) Start() error {
-	// Ensure prerequisites
-	if err := m.ensureGit(); err != nil {
+func (m *WazuhDockerManager) Start(ctx context.Context, waitForDashboard bool) error {
+	if err := m.ensurePrerequisites(ctx); err != nil {
+		return err
+	}
+	if err := m.cloneRepository(ctx); err != nil {
+		return err
+	}
+	if err := m.generateCertificates(ctx); err != nil {
 		return err
 	}
 
-	// Clone the repository
-	if err := m.cloneRepository(); err != nil {
-		return err
-	}
-
-	// Generate certificates
-	if err := m.generateCertificates(); err != nil {
-		return err
-	}
-
-	// Start the Wazuh stack
-	fmt.Println("🚀 Starting Wazuh Docker stack...")
-	cmd := exec.Command("/bin/bash", "-c", "docker compose up -d")
-	cmd.Dir = m.SingleNodeDir
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	cmd.Stdin = os.Stdin
-	if err := cmd.Run(); err != nil {
+	fmt.Fprintln(m.Out, "Starting Wazuh Docker stack...")
+	if err := m.runner.Run(ctx, m.SingleNodeDir, m.Out, m.ErrOut, "docker", "compose", "up", "-d"); err != nil {
 		return fmt.Errorf("failed to start Wazuh stack: %w", err)
 	}
 
-	// Wait for the dashboard to be ready (up to 2 minutes)
-	fmt.Println("⏳ Waiting for Wazuh dashboard to be ready (this may take up to 2 minutes)...")
-	if err := m.waitForDashboard(); err != nil {
-		return fmt.Errorf("Wazuh dashboard failed to start: %w", err)
+	if waitForDashboard {
+		fmt.Fprintf(m.Out, "Waiting for Wazuh dashboard to be ready (up to %s)...\n", m.DashboardTimeout)
+		if err := m.waitForDashboard(ctx); err != nil {
+			return fmt.Errorf("wazuh dashboard failed to start: %w", err)
+		}
 	}
 
-	fmt.Println("✅ Wazuh stack started successfully.")
-	fmt.Println("🌐 Access the Wazuh dashboard at: https://localhost")
-	fmt.Println("   Username: admin")
-	fmt.Println("   Password: SecretPassword")
+	fmt.Fprintln(m.Out, "Wazuh stack started successfully.")
+	fmt.Fprintln(m.Out, "Access the Wazuh dashboard at: https://localhost")
+	fmt.Fprintln(m.Out, "  Username: admin")
+	fmt.Fprintln(m.Out, "  Password: SecretPassword")
 	return nil
 }
 
-// waitForDashboard polls the Wazuh dashboard container logs to check if it's ready.
-func (m *WazuhDockerManager) waitForDashboard() error {
-	timeout := 2 * time.Minute
-	start := time.Now()
-	containerName := "single-node-wazuh.dashboard-1"
+// waitForDashboard polls the wazuh.dashboard service logs via docker compose.
+func (m *WazuhDockerManager) waitForDashboard(ctx context.Context) error {
+	timeout := m.DashboardTimeout
+	if timeout <= 0 {
+		timeout = 2 * time.Minute
+	}
+	poll := m.PollInterval
+	if poll <= 0 {
+		poll = 5 * time.Second
+	}
 
-	for time.Since(start) < timeout {
-		cmd := exec.Command("/bin/bash", "-c", fmt.Sprintf("docker logs %s", containerName))
-		output, err := cmd.CombinedOutput()
-		if err != nil {
-			// Container might not be up yet, wait and retry
-			time.Sleep(5 * time.Second)
-			continue
-		}
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
 
-		logs := string(output)
-		// Check for the actual ready indicator in Wazuh dashboard logs
-		if strings.Contains(logs, "http server running at https://0.0.0.0:5601") {
+	for {
+		output, err := m.runner.CombinedOutput(ctx, m.SingleNodeDir, "docker", "compose", "logs", "wazuh.dashboard")
+		if err == nil && strings.Contains(string(output), "http server running at https://0.0.0.0:5601") {
 			return nil
 		}
 
-		time.Sleep(5 * time.Second)
+		wait := time.NewTimer(poll)
+		select {
+		case <-ctx.Done():
+			wait.Stop()
+			return ctx.Err()
+		case <-deadline.C:
+			wait.Stop()
+			return fmt.Errorf("timeout waiting for Wazuh dashboard to be ready")
+		case <-wait.C:
+		}
 	}
-
-	return fmt.Errorf("timeout waiting for Wazuh dashboard to be ready")
 }
 
-// Stop stops the Wazuh stack.
-func (m *WazuhDockerManager) Stop() error {
+// Stop stops the Wazuh stack, leaving volumes and ~/.wazuh-docker intact.
+func (m *WazuhDockerManager) Stop(ctx context.Context) error {
 	if _, err := os.Stat(m.SingleNodeDir); os.IsNotExist(err) {
-		fmt.Println("⚠️ Wazuh Docker directory not found; nothing to stop.")
+		fmt.Fprintln(m.Out, "Wazuh Docker directory not found; nothing to stop.")
 		return nil
 	}
 
-	fmt.Println("🛑 Stopping Wazuh Docker stack...")
-	cmd := exec.Command("/bin/bash", "-c", "docker compose down")
-	cmd.Dir = m.SingleNodeDir
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	fmt.Fprintln(m.Out, "Stopping Wazuh Docker stack...")
+	if err := m.runner.Run(ctx, m.SingleNodeDir, m.Out, m.ErrOut, "docker", "compose", "down"); err != nil {
 		return fmt.Errorf("failed to stop Wazuh stack: %w", err)
 	}
-
-	fmt.Println("✅ Wazuh stack stopped successfully.")
+	fmt.Fprintln(m.Out, "Wazuh stack stopped successfully.")
 	return nil
 }
 
-// Clean removes the Wazuh Docker directory and volumes.
-func (m *WazuhDockerManager) Clean() error {
-	// Stop the stack first
-	if err := m.Stop(); err != nil {
-		return err
+// Clean stops the stack, removes Docker volumes, and deletes the local clone.
+func (m *WazuhDockerManager) Clean(ctx context.Context) error {
+	if _, err := os.Stat(m.SingleNodeDir); err == nil {
+		fmt.Fprintln(m.Out, "Stopping Wazuh Docker stack and removing volumes...")
+		if err := m.runner.Run(ctx, m.SingleNodeDir, m.Out, m.ErrOut, "docker", "compose", "down", "-v"); err != nil {
+			return fmt.Errorf("failed to remove Wazuh stack and volumes: %w", err)
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("checking %s: %w", m.SingleNodeDir, err)
 	}
 
-	// Remove volumes
-	fmt.Println("🧹 Removing Wazuh Docker volumes...")
-	cmd := exec.Command("/bin/bash", "-c", "docker compose down -v")
-	cmd.Dir = m.SingleNodeDir
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("failed to remove Wazuh volumes: %w", err)
+	if _, err := os.Stat(m.WorkDir); err == nil {
+		if err := os.RemoveAll(m.WorkDir); err != nil {
+			return fmt.Errorf("failed to remove Wazuh Docker directory: %w", err)
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("checking %s: %w", m.WorkDir, err)
 	}
 
-	// Remove the working directory
-	if err := os.RemoveAll(m.WorkDir); err != nil {
-		return fmt.Errorf("failed to remove Wazuh Docker directory: %w", err)
-	}
-
-	fmt.Println("✅ Cleaned up Wazuh Docker deployment.")
+	fmt.Fprintln(m.Out, "Cleaned up Wazuh Docker deployment.")
 	return nil
 }
