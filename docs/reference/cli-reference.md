@@ -11,7 +11,7 @@ Available on every command:
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--config <path>` | *(auto-discovered)* | Path to config file (overrides default search and `WAZCTL_CONFIG`). |
-| `-o, --output <format>` | `json` | Output format: `json`, `yaml`, or `table`. |
+| `-o, --output <format>` | `table` | Output format: `table`, `json`, or `yaml` (commands without a table layout fall back to JSON). |
 | `--timeout <duration>` | `30s` | HTTP request timeout. |
 | `--verbose` | `false` | Enable verbose diagnostic output on `stderr`. |
 | `--skip-version-check` | `false` | Skip checking Wazuh server version compatibility. |

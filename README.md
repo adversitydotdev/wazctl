@@ -317,7 +317,7 @@ All commands and flags. Use `wazctl [command] --help` for details.
 Available on every command:
 
 - `--config <path>`: explicit config file path (overrides default search and `WAZCTL_CONFIG`)
-- `-o, --output <format>`: output format (`json`, `yaml`, or `table`; default `json`)
+- `-o, --output <format>`: output format (`table`, `json`, or `yaml`; default `table`)
 - `--timeout <duration>`: HTTP request timeout (default `30s`)
 - `--verbose`: print verbose diagnostic output on stderr
 - `--skip-version-check`: skip checking Wazuh server version compatibility

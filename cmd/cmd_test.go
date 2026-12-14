@@ -307,7 +307,7 @@ func TestAgentsAddAPIMethod(t *testing.T) {
 		})
 	}
 
-	t.Run("default json output", func(t *testing.T) {
+	t.Run("default output is table with manage_agents import command", func(t *testing.T) {
 		root := NewRootCmd(newMockApp())
 		var out bytes.Buffer
 		root.SetOut(&out)
@@ -316,25 +316,25 @@ func TestAgentsAddAPIMethod(t *testing.T) {
 		if err := root.Execute(); err != nil {
 			t.Fatalf("agents add error: %v", err)
 		}
-		if !strings.Contains(out.String(), `"id": "001"`) || !strings.Contains(out.String(), `"key": "MDAxIHRlc3QgYW55IGFiYw=="`) {
-			t.Errorf("unexpected json output:\n%s", out.String())
+		got := out.String()
+		for _, want := range []string{"FIELD", "VALUE", "001", "MDAxIHRlc3QgYW55IGFiYw==", "manage_agents -i"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("default table output missing %q:\n%s", want, got)
+			}
 		}
 	})
 
-	t.Run("table output includes manage_agents import command", func(t *testing.T) {
+	t.Run("json output via -o json", func(t *testing.T) {
 		root := NewRootCmd(newMockApp())
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetErr(io.Discard)
-		root.SetArgs([]string{"agents", "add", "--name", "test", "-o", "table", "--skip-version-check"})
+		root.SetArgs([]string{"agents", "add", "--name", "test", "-o", "json", "--skip-version-check"})
 		if err := root.Execute(); err != nil {
-			t.Fatalf("agents add -o table error: %v", err)
+			t.Fatalf("agents add -o json error: %v", err)
 		}
-		got := out.String()
-		for _, want := range []string{"FIELD", "VALUE", "001", "MDAxIHRlc3QgYW55IGFiYw==", "manage_agents -i"} {
-			if !strings.Contains(got, want) {
-				t.Errorf("table output missing %q:\n%s", want, got)
-			}
+		if !strings.Contains(out.String(), `"id": "001"`) || !strings.Contains(out.String(), `"key": "MDAxIHRlc3QgYW55IGFiYw=="`) {
+			t.Errorf("unexpected json output:\n%s", out.String())
 		}
 	})
 
@@ -370,7 +370,7 @@ func TestAgentsAddDeployMethod(t *testing.T) {
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetErr(io.Discard)
-		root.SetArgs([]string{"agents", "add", "--method", "deploy", "--os", "macos", "--name", "test1", "--skip-version-check"})
+		root.SetArgs([]string{"agents", "add", "--method", "deploy", "--os", "macos", "--name", "test1", "-o", "json", "--skip-version-check"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("agents add --method deploy error: %v", err)
 		}

@@ -13,11 +13,12 @@ func TestParseFormat(t *testing.T) {
 		want    Format
 		wantErr bool
 	}{
-		{"", FormatJSON, false},
+		{"", FormatTable, false},
 		{"json", FormatJSON, false},
 		{"JSON", FormatJSON, false},
 		{"yaml", FormatYAML, false},
 		{"table", FormatTable, false},
+		{"TABLE", FormatTable, false},
 		{"xml", "", true},
 	}
 	for _, tc := range cases {

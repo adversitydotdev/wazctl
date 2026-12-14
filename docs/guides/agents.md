@@ -63,11 +63,11 @@ Wazuh supports two distinct enrollment workflows, and `wazctl agents add` suppor
 ### Method 1: API Pre-Registration (`--method api`, default)
 
 ```bash
-# Register an agent allowing any IP (returns JSON with id and base64 key)
+# Register an agent allowing any IP (prints a table with ID, key, and import command)
 wazctl agents add --name web-prod-01
 
-# Restrict enrollment to a specific IP or CIDR and show a table with the import command
-wazctl agents add -n db-prod-01 --ip 10.20.30.40 -o table
+# Restrict enrollment to a specific IP or CIDR and return structured JSON
+wazctl agents add -n db-prod-01 --ip 10.20.30.40 -o json
 
 # Print only the raw base64 client.keys entry
 KEY=$(wazctl agents add --name web-prod-01 --raw)
@@ -90,14 +90,14 @@ sudo /Library/Ossec/bin/wazuh-control restart
 Generates the same all-in-one package download + auto-enrollment command as the Wazuh Dashboard UI. By default, `wazctl` resolves the manager host from your config (`wazuh_instance.endpoint`) and queries the live manager API for the Wazuh version (falling back to the built-in supported version if unreachable). Pass both `--manager` and `--version` to generate commands completely offline.
 
 ```bash
-# macOS (Apple Silicon default) — structured JSON with package_url, command, and start_command
+# macOS (Apple Silicon default) — table with package_url, command, and start_command
 wazctl agents add --method deploy --os macos --name test1
 
 # Copy-paste ready shell command only (--raw)
 wazctl agents add --method deploy --os macos --name test1 --raw
 
-# Debian/Ubuntu with explicit arch, groups, and table view
-wazctl agents add --method deploy --os deb --arch amd64 --name web-01 --group linux,prod -o table
+# Debian/Ubuntu with explicit arch, groups, and structured JSON output
+wazctl agents add --method deploy --os deb --arch amd64 --name web-01 --group linux,prod -o json
 
 # RHEL/CentOS/Rocky/Amazon Linux
 wazctl agents add --method deploy --os rpm --arch x86_64 --name db-01 --raw
