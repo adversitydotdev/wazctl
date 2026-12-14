@@ -74,8 +74,8 @@ func NewWazuhDockerManager(opts ManagerOptions) (*WazuhDockerManager, error) {
 		if err != nil {
 			return nil, fmt.Errorf("loading config: %w", err)
 		}
-		if conf != nil && strings.TrimSpace(conf.LocalInstanceConfiguration.RepoVersion) != "" {
-			repoVersion = strings.TrimSpace(conf.LocalInstanceConfiguration.RepoVersion)
+		if conf != nil && strings.TrimSpace(conf.RepoVersion) != "" {
+			repoVersion = strings.TrimSpace(conf.RepoVersion)
 		}
 	}
 

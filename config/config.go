@@ -145,31 +145,33 @@ func applyEnvOverrides(cfg *configurations.WazuhCtlConfig) (bool, error) {
 		return nil
 	}
 
-	setStr("WAZCTL_ENDPOINT", &cfg.WazuhInstanceConfigurations.Endpoint)
-	setStr("WAZCTL_PORT", &cfg.WazuhInstanceConfigurations.Port)
-	setStr("WAZCTL_PROTOCOL", &cfg.WazuhInstanceConfigurations.Protocol)
-	setStr("WAZCTL_USERNAME", &cfg.WazuhInstanceConfigurations.WuiUsername)
-	setStr("WAZCTL_PASSWORD", &cfg.WazuhInstanceConfigurations.WuiPassword)
-	if err := setBool("WAZCTL_SKIP_TLS_VERIFY", &cfg.WazuhInstanceConfigurations.SkipTlsVerify); err != nil {
+	wc := &cfg.WazuhInstanceConfigurations
+	setStr("WAZCTL_ENDPOINT", &wc.Endpoint)
+	setStr("WAZCTL_PORT", &wc.Port)
+	setStr("WAZCTL_PROTOCOL", &wc.Protocol)
+	setStr("WAZCTL_USERNAME", &wc.WuiUsername)
+	setStr("WAZCTL_PASSWORD", &wc.WuiPassword)
+	if err := setBool("WAZCTL_SKIP_TLS_VERIFY", &wc.SkipTlsVerify); err != nil {
 		return false, err
 	}
-	if err := setBool("WAZCTL_HTTP_DEBUG", &cfg.WazuhInstanceConfigurations.HttpDebug); err != nil {
-		return false, err
-	}
-
-	setStr("WAZCTL_INDEXER_ENDPOINT", &cfg.IndexerInstanceConfiguration.Endpoint)
-	setStr("WAZCTL_INDEXER_PORT", &cfg.IndexerInstanceConfiguration.Port)
-	setStr("WAZCTL_INDEXER_PROTOCOL", &cfg.IndexerInstanceConfiguration.Protocol)
-	setStr("WAZCTL_INDEXER_USERNAME", &cfg.IndexerInstanceConfiguration.IndexerUsername)
-	setStr("WAZCTL_INDEXER_PASSWORD", &cfg.IndexerInstanceConfiguration.IndexerPassword)
-	if err := setBool("WAZCTL_INDEXER_SKIP_TLS_VERIFY", &cfg.IndexerInstanceConfiguration.SkipTlsVerify); err != nil {
-		return false, err
-	}
-	if err := setBool("WAZCTL_INDEXER_HTTP_DEBUG", &cfg.IndexerInstanceConfiguration.HttpDebug); err != nil {
+	if err := setBool("WAZCTL_HTTP_DEBUG", &wc.HttpDebug); err != nil {
 		return false, err
 	}
 
-	setStr("WAZCTL_LOCAL_REPO_VERSION", &cfg.LocalInstanceConfiguration.RepoVersion)
+	ic := &cfg.IndexerInstanceConfiguration
+	setStr("WAZCTL_INDEXER_ENDPOINT", &ic.Endpoint)
+	setStr("WAZCTL_INDEXER_PORT", &ic.Port)
+	setStr("WAZCTL_INDEXER_PROTOCOL", &ic.Protocol)
+	setStr("WAZCTL_INDEXER_USERNAME", &ic.IndexerUsername)
+	setStr("WAZCTL_INDEXER_PASSWORD", &ic.IndexerPassword)
+	if err := setBool("WAZCTL_INDEXER_SKIP_TLS_VERIFY", &ic.SkipTlsVerify); err != nil {
+		return false, err
+	}
+	if err := setBool("WAZCTL_INDEXER_HTTP_DEBUG", &ic.HttpDebug); err != nil {
+		return false, err
+	}
+
+	setStr("WAZCTL_LOCAL_REPO_VERSION", &cfg.RepoVersion)
 
 	return applied, nil
 }

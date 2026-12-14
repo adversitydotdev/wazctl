@@ -191,7 +191,7 @@ local:
 		if got == nil {
 			t.Fatal("LoadOptional() = nil, want config")
 		}
-		if got.WazuhInstanceConfigurations.Endpoint != "10.77.60.11" || got.LocalInstanceConfiguration.RepoVersion != "v4.11.0" {
+		if got.WazuhInstanceConfigurations.Endpoint != "10.77.60.11" || got.RepoVersion != "v4.11.0" {
 			t.Errorf("LoadOptional() = %+v", got)
 		}
 	})

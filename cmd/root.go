@@ -160,9 +160,9 @@ func NewRootCmd(app *App) *cobra.Command {
 // Execute runs the CLI with signal cancellation and prints any error to stderr.
 func Execute() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	if err := NewRootCmd(nil).ExecuteContext(ctx); err != nil {
+	err := NewRootCmd(nil).ExecuteContext(ctx)
+	stop()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
