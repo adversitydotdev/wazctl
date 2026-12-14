@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/adversitydotdev/wazctl/compare/v0.6.0...v0.7.0) (2026-12-14)
+
+
+### Features
+
+* overhaul CLI ergonomics and expand Wazuh API coverage ([3456d02](https://github.com/adversitydotdev/wazctl/commit/3456d028c9e931ceef0bb70f15568928538efc3f))
+* overhaul CLI ergonomics and expand Wazuh API coverage ([3f39244](https://github.com/adversitydotdev/wazctl/commit/3f39244dc0b4e6ec2f9ea233c5969bf8478e3284))
+
 ## [0.6.0](https://github.com/adversitydotdev/wazctl/compare/v0.5.0...v0.6.0) (2026-12-13)
 
 
