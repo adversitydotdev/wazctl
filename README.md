@@ -64,30 +64,25 @@ Make sure your `$(go env GOPATH)/bin` directory is in your system's `PATH`.
 
 ## Wazuh compatibility
 
-Each wazctl release is built for **one** Wazuh version: the version of
-[wasabi](https://github.com/adversitydotdev/wasabi) it uses. wasabi's version
-is the Wazuh version it was generated from. `wazctl --version` shows it:
+`wazctl` uses independent semantic versioning and supports a **range** of Wazuh
+4.x releases—so a single binary can manage mixed clusters (for example during a
+rolling upgrade from 4.12 to 4.14). `wazctl --version` shows the supported
+range:
 
 ```
-wazctl version 0.6.0 (built for Wazuh 4.12.0)
+wazctl version 0.9.0 (Wazuh 4.12.0-4.14.1)
 ```
 
 | Your Wazuh server | Status |
 | --- | --- |
-| same version wazctl is built for | Supported. CI runs wazctl against a real `wazuh-manager` of exactly this version |
-| newer, same major | Usually works, but not guaranteed. Wazuh sometimes changes APIs within a major. wazctl prints a warning |
-| older | Not supported. wazctl prints a warning, and some commands may fail |
-| different major | Not supported. wazctl prints a warning |
+| within the supported range (`4.12.0`–`4.14.1`) | Supported. CI runs `wazctl` integration tests against live `wazuh-manager` containers at both ends of the range |
+| newer than max, same major | Best effort. Usually works, though Wazuh occasionally changes APIs within a major. `wazctl` prints a warning on `stderr` |
+| older than min, same major | Not supported. `wazctl` prints a warning, and some commands may fail |
+| different major | Not supported. `wazctl` prints a warning |
 
-**Pick the newest wazctl release built for a Wazuh version `<=` your
-server's version.** Release notes state the Wazuh version for each release.
-`go install ...@latest` gives you the newest wazctl, which targets the newest
-supported Wazuh.
-
-wasabi upgrades (Dependabot PRs in the `wasabi` group) are never
-auto-merged. They are merged only after CI passes, including the integration
-tests against a `wazuh-manager` of the new wasabi version. Merging one changes
-the Wazuh version that wazctl supports.
+`wasabi` upgrades (Dependabot PRs in the `wasabi` group) are never auto-merged.
+They are merged only after CI passes, including the integration test matrix
+against both the minimum supported Wazuh version and the new `wasabi` version.
 
 ## Getting Started
 

@@ -60,6 +60,7 @@ func newTestAuthCmd(app *App) *cobra.Command {
 				"authenticated":     true,
 				"api_version":       serverInfo.GetApiVersion(),
 				"supported_version": actions.SupportedWazuhVersion,
+				"supported_range":   actions.SupportedWazuhRange(),
 				"hostname":          serverInfo.GetHostname(),
 			}
 			if w := actions.CompatibilityWarning(serverInfo.GetApiVersion()); w != "" {

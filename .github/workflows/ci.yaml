@@ -41,11 +41,15 @@ jobs:
       - run: go test -race ./...
 
   integration:
-    # Runs wazctl against a real wazuh-manager of exactly the Wazuh version
-    # wazctl is built for (= the wasabi version in go.mod). On wasabi bump PRs
-    # this proves the new client still works before merge.
-    name: integration (real wazuh-manager)
+    # Runs wazctl against real wazuh-manager containers at both ends of the
+    # declared supported range (MinSupportedWazuhVersion and the wasabi version
+    # in go.mod). Proves backwards compatibility across mixed 4.x fleets.
+    name: integration (Wazuh ${{ matrix.target }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ["4.12.0", "wasabi"]
     env:
       WAZUH_HOST: localhost
       WAZUH_PORT: "55000"
@@ -58,10 +62,14 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: start wazuh-manager matching wasabi
+      - name: start wazuh-manager
         run: |
-          v=$(go list -m -f '{{.Version}}' github.com/adversitydotdev/wasabi/v4)
-          v=${v#v}
+          if [ "${{ matrix.target }}" = "wasabi" ]; then
+            v=$(go list -m -f '{{.Version}}' github.com/adversitydotdev/wasabi/v4)
+            v=${v#v}
+          else
+            v="${{ matrix.target }}"
+          fi
           echo "Wazuh $v"
           docker run -d --name wazuh -p 55000:55000 \
             -e API_USERNAME="$WAZUH_USER" -e API_PASSWORD="$WAZUH_PASSWORD" \
@@ -79,6 +87,20 @@ jobs:
       - name: manager logs
         if: failure()
         run: docker logs wazuh 2>&1 | tail -200 || true
+
+  integration-gate:
+    # Aggregates the integration matrix under the single stable check name
+    # required by master branch protection, so future min-version bumps never
+    # require updating branch protection rules.
+    name: integration (real wazuh-manager)
+    needs: [integration]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: verify integration matrix passed
+        run: |
+          echo "integration matrix result: ${{ needs.integration.result }}"
+          [ "${{ needs.integration.result }}" = "success" ]
 
   snapshot:
     runs-on: ubuntu-latest

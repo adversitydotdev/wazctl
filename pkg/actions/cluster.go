@@ -92,11 +92,10 @@ func (ctl *WazctlClient) GetClusterRulesetSyncStatus(ctx context.Context, nodes 
 }
 
 // RestartCluster restarts all or selected nodes in the Wazuh cluster.
-func (ctl *WazctlClient) RestartCluster(ctx context.Context, nodes []string) (*api.ApiControllersClusterControllerPutRestart200Response, error) {
+func (ctl *WazctlClient) RestartCluster(ctx context.Context, nodes []string) (*api.ApiControllersClusterControllerPutRestart202Response, error) {
 	req := ctl.Client.ClusterAPI.
 		ApiControllersClusterControllerPutRestart(ctl.AuthContext(ctx)).
-		Pretty(true).
-		WaitForComplete(true)
+		Pretty(true)
 	if len(nodes) > 0 {
 		req = req.NodesList(nodes)
 	}

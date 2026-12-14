@@ -157,7 +157,6 @@ func (ctl *WazctlClient) RestartManager(ctx context.Context) (*api.ApiResponse, 
 	resp, httpResp, err := ctl.Client.ManagerAPI.
 		ApiControllersManagerControllerPutRestart(ctl.AuthContext(ctx)).
 		Pretty(true).
-		WaitForComplete(true).
 		Execute()
 	if err != nil {
 		return nil, apiError("restart manager", httpResp, err)

@@ -8,44 +8,75 @@ import (
 	api "github.com/adversitydotdev/wasabi/v4"
 )
 
-// SupportedWazuhVersion is the Wazuh release this wazctl build targets: the
-// version wasabi (the generated API client) was generated from and
+// MinSupportedWazuhVersion is the oldest Wazuh server release verified against
+// this wazctl build in CI.
+const MinSupportedWazuhVersion = "4.12.0"
+
+// MaxSupportedWazuhVersion is the newest Wazuh server release this wazctl build
+// targets: the version wasabi (the generated API client) was generated from and
 // integration-tested against.
-//
-// Contract (mirrors wasabi's): supported for exactly this Wazuh version;
-// usually works with newer servers of the same major (Wazuh sometimes changes
-// APIs within a major); not supported for older servers or other majors.
-// Users should run the newest wazctl whose SupportedWazuhVersion is <= their
-// server's version.
-const SupportedWazuhVersion = api.WazuhAPIVersion
+const MaxSupportedWazuhVersion = api.WazuhAPIVersion
+
+// SupportedWazuhVersion is the default Wazuh release targeted by this build
+// (used as the default for agent deployment commands and localenv).
+const SupportedWazuhVersion = MaxSupportedWazuhVersion
+
+// SupportedWazuhRange returns a human-readable string describing the supported
+// Wazuh server version range (e.g. "4.12.0-4.14.1").
+func SupportedWazuhRange() string {
+	if MinSupportedWazuhVersion == MaxSupportedWazuhVersion {
+		return MaxSupportedWazuhVersion
+	}
+	return MinSupportedWazuhVersion + "-" + MaxSupportedWazuhVersion
+}
 
 // CompatibilityWarning returns a human-readable warning when serverVersion is
-// outside the supported contract, or "" when it matches exactly.
+// outside the supported range [MinSupportedWazuhVersion, MaxSupportedWazuhVersion],
+// or "" when supported.
 func CompatibilityWarning(serverVersion string) string {
 	server, ok := parseVersion(serverVersion)
 	if !ok {
-		return fmt.Sprintf("could not parse Wazuh server version %q; wazctl is built for Wazuh %s",
-			serverVersion, SupportedWazuhVersion)
+		return fmt.Sprintf("could not parse Wazuh server version %q; wazctl supports Wazuh %s",
+			serverVersion, SupportedWazuhRange())
 	}
-	supported, _ := parseVersion(SupportedWazuhVersion)
+	minVer, _ := parseVersion(MinSupportedWazuhVersion)
+	maxVer, _ := parseVersion(MaxSupportedWazuhVersion)
 
-	switch cmp := compareVersions(server, supported); {
-	case cmp == 0:
-		return ""
-	case server[0] != supported[0]:
-		return fmt.Sprintf("Wazuh %s is not supported: this wazctl is built for Wazuh %s (major %d). "+
+	switch {
+	case server[0] != maxVer[0]:
+		return fmt.Sprintf("Wazuh %s is not supported: this wazctl supports Wazuh %s (major %d). "+
 			"Use a wazctl release built for Wazuh %d.x",
-			serverVersion, SupportedWazuhVersion, supported[0], server[0])
-	case cmp < 0:
-		return fmt.Sprintf("Wazuh %s is older than the version this wazctl is built for (%s) and is not supported; "+
-			"some commands may fail. Use a wazctl release built for Wazuh <= %s",
-			serverVersion, SupportedWazuhVersion, serverVersion)
-	default:
-		return fmt.Sprintf("Wazuh %s is newer than the version this wazctl is built for (%s); "+
+			serverVersion, SupportedWazuhRange(), maxVer[0], server[0])
+	case compareVersions(server, minVer) < 0:
+		return fmt.Sprintf("Wazuh %s is older than the minimum version this wazctl supports (%s); "+
+			"some commands may fail. Use an older wazctl release or upgrade Wazuh",
+			serverVersion, MinSupportedWazuhVersion)
+	case compareVersions(server, maxVer) > 0:
+		return fmt.Sprintf("Wazuh %s is newer than the latest version this wazctl is tested against (%s); "+
 			"this usually works, but Wazuh sometimes changes its API within a major. "+
 			"A newer wazctl may be available",
-			serverVersion, SupportedWazuhVersion)
+			serverVersion, MaxSupportedWazuhVersion)
+	default:
+		return ""
 	}
+}
+
+// RequireMinServerVersion returns an error if serverVersion is older than
+// minVersion. Commands backed by endpoints introduced in a newer Wazuh minor
+// can use this to fail with a clear message instead of a raw 404.
+func RequireMinServerVersion(serverVersion, minVersion, feature string) error {
+	server, ok := parseVersion(serverVersion)
+	if !ok {
+		return nil
+	}
+	req, ok := parseVersion(minVersion)
+	if !ok {
+		return nil
+	}
+	if compareVersions(server, req) < 0 {
+		return fmt.Errorf("%s requires Wazuh >= %s (connected to %s)", feature, minVersion, serverVersion)
+	}
+	return nil
 }
 
 func parseVersion(v string) ([3]int, bool) {
