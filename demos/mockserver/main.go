@@ -316,7 +316,8 @@ func (s *demoServer) handleLogtest(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.Contains(req.Event, "Failed password for invalid user"):
 		srcip := extractAfter(req.Event, "from ")
-		if hasCustom && count >= 5 {
+		switch {
+		case hasCustom && count >= 5:
 			output = map[string]any{
 				"timestamp": "2026-12-14T00:00:00.000+0000",
 				"decoder":   map[string]any{"parent": "sshd", "name": "sshd"},
@@ -330,7 +331,7 @@ func (s *demoServer) handleLogtest(w http.ResponseWriter, r *http.Request) {
 				},
 				"data": map[string]any{"srcip": srcip},
 			}
-		} else if hasCustom {
+		case hasCustom:
 			output = map[string]any{
 				"timestamp": "2026-12-14T00:00:00.000+0000",
 				"decoder":   map[string]any{"parent": "sshd", "name": "sshd"},
@@ -343,7 +344,7 @@ func (s *demoServer) handleLogtest(w http.ResponseWriter, r *http.Request) {
 				},
 				"data": map[string]any{"srcip": srcip},
 			}
-		} else {
+		default:
 			output = map[string]any{
 				"timestamp": "2026-12-14T00:00:00.000+0000",
 				"decoder":   map[string]any{"parent": "sshd", "name": "sshd"},
