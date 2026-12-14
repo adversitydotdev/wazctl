@@ -121,28 +121,174 @@ func newAgentsUpgradeStatusCmd(app *App) *cobra.Command {
 }
 
 func newAgentsAddCmd(app *App) *cobra.Command {
-	var opts actions.AddAgentOptions
+	var (
+		methodStr            string
+		name                 string
+		ip                   string
+		targetOS             string
+		arch                 string
+		manager              string
+		agentVersion         string
+		groups               []string
+		registrationPassword string
+		raw                  bool
+	)
 
 	cmd := &cobra.Command{
 		Use:   "add",
-		Short: "Register a new agent in the Wazuh manager",
+		Short: "Enroll a new agent (API pre-registration or deploy one-liner)",
+		Long: `Enroll a new Wazuh agent using one of two methods selected via --method:
+
+  api (default)
+      Pre-registers the agent on the Wazuh manager via POST /agents and returns
+      its assigned ID and base64 client.keys registration key. Import the key on
+      the endpoint with 'manage_agents -i <key>' (no wazuh-authd / port 1515
+      required).
+
+  deploy
+      Generates a Wazuh Dashboard-style one-liner install command for the target
+      OS/architecture that installs wazuh-agent and auto-enrolls it via
+      wazuh-authd (port 1515). Manager host and agent version default from your
+      wazctl config and live manager API, or pass --manager and --version to
+      generate commands offline.`,
+		Example: `  # Pre-register an agent via the manager API (returns ID + base64 key)
+  wazctl agents add --name web-prod-01
+  wazctl agents add --name db-prod-01 --ip 10.20.30.40 -o table
+
+  # Generate a Dashboard-style all-in-one install + auto-enrollment command
+  wazctl agents add --method deploy --os macos --name test1
+  wazctl agents add --method deploy --os macos --name test1 --raw
+  wazctl agents add --method deploy --os deb --arch amd64 --name web-01 --group linux,prod
+  wazctl agents add --method deploy --os windows --manager 10.0.0.5 --version 4.12.0 --raw`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := app.wazuhClient(cmd)
+			method, err := actions.ParseAgentEnrollMethod(methodStr)
 			if err != nil {
 				return err
 			}
-			resp, err := client.AddAgent(cmd.Context(), opts)
-			if err != nil {
-				return err
+
+			switch method {
+			case actions.AgentEnrollMethodAPI:
+				for _, deployFlag := range []string{"os", "arch", "manager", "version", "group", "registration-password"} {
+					if cmd.Flags().Changed(deployFlag) {
+						return fmt.Errorf("--%s is only supported with --method deploy", deployFlag)
+					}
+				}
+				if strings.TrimSpace(name) == "" {
+					return fmt.Errorf("--name is required when using --method api")
+				}
+
+				client, err := app.wazuhClient(cmd)
+				if err != nil {
+					return err
+				}
+				resp, err := client.AddAgent(cmd.Context(), actions.AddAgentOptions{
+					Name: name,
+					IP:   ip,
+				})
+				if err != nil {
+					return err
+				}
+				if raw && resp != nil && resp.Data != nil {
+					fmt.Fprintln(cmd.OutOrStdout(), resp.Data.GetKey())
+					return nil
+				}
+				return app.print(cmd, resp, agentAddAPITable(name, resp))
+
+			case actions.AgentEnrollMethodDeploy:
+				if cmd.Flags().Changed("ip") {
+					return fmt.Errorf("--ip is only supported with --method api (pre-registration)")
+				}
+				if strings.TrimSpace(targetOS) == "" {
+					return fmt.Errorf("--os is required when using --method deploy (supported: deb, rpm, macos, windows)")
+				}
+				resolvedManager, resolvedVersion, err := app.resolveDeployManagerAndVersion(cmd, manager, agentVersion)
+				if err != nil {
+					return err
+				}
+				plan, err := actions.BuildAgentDeployPlan(actions.AgentDeployOptions{
+					OS:                   targetOS,
+					Arch:                 arch,
+					Version:              resolvedVersion,
+					Manager:              resolvedManager,
+					Name:                 name,
+					Groups:               groups,
+					RegistrationPassword: registrationPassword,
+				})
+				if err != nil {
+					return err
+				}
+				if raw {
+					fmt.Fprintln(cmd.OutOrStdout(), plan.Command)
+					return nil
+				}
+				return app.print(cmd, plan, agentDeployTable(plan))
+
+			default:
+				return fmt.Errorf("unsupported enrollment method %q", method)
 			}
-			return app.print(cmd, resp, nil)
 		},
 	}
 
-	cmd.Flags().StringVarP(&opts.Name, "name", "n", "", "agent name (required)")
-	cmd.Flags().StringVar(&opts.IP, "ip", "", "agent IP, CIDR, or ANY (optional)")
-	_ = cmd.MarkFlagRequired("name")
+	f := cmd.Flags()
+	f.StringVar(&methodStr, "method", string(actions.AgentEnrollMethodAPI), "enrollment method: api (pre-register via POST /agents) or deploy (generate install + auto-enrollment command)")
+	f.StringVarP(&name, "name", "n", "", "agent name (required for --method api; optional for --method deploy)")
+	f.StringVar(&ip, "ip", "", "agent IP, CIDR, or ANY (--method api only)")
+	f.StringVar(&targetOS, "os", "", "target OS/package format for --method deploy: deb, rpm, macos, windows")
+	f.StringVar(&arch, "arch", "", "target CPU architecture for --method deploy (default per OS: amd64, x86_64, arm64)")
+	f.StringVar(&manager, "manager", "", "Wazuh manager address for WAZUH_MANAGER (--method deploy; defaults to configured endpoint)")
+	f.StringVar(&agentVersion, "version", "", "Wazuh agent version for --method deploy (defaults to live manager version, or built-in fallback)")
+	f.StringSliceVar(&groups, "group", nil, "agent group(s) for WAZUH_AGENT_GROUP (--method deploy; comma-separated or repeatable)")
+	f.StringVar(&registrationPassword, "registration-password", "", "enrollment password for WAZUH_REGISTRATION_PASSWORD (--method deploy)")
+	f.BoolVar(&raw, "raw", false, "print only the raw output (install command for --method deploy, base64 key for --method api)")
 	return cmd
+}
+
+func (a *App) resolveDeployManagerAndVersion(cmd *cobra.Command, managerOverride, versionOverride string) (string, string, error) {
+	manager := strings.TrimSpace(managerOverride)
+	ver := strings.TrimSpace(versionOverride)
+
+	if manager != "" && ver != "" {
+		return manager, ver, nil
+	}
+
+	cfg, cfgErr := a.LoadConfig(a.ConfigPath)
+	if manager == "" {
+		if cfgErr != nil {
+			return "", "", fmt.Errorf("resolving manager address: %w (or pass --manager explicitly)", cfgErr)
+		}
+		if cfg == nil || strings.TrimSpace(cfg.WazuhInstanceConfigurations.Endpoint) == "" {
+			return "", "", fmt.Errorf("no Wazuh manager endpoint configured (pass --manager or configure wazuh_instance.endpoint)")
+		}
+		manager = strings.TrimSpace(cfg.WazuhInstanceConfigurations.Endpoint)
+	}
+
+	if ver == "" {
+		if cfgErr == nil && cfg != nil && strings.TrimSpace(cfg.WazuhInstanceConfigurations.Endpoint) != "" {
+			clientOpts := a.clientOptions(cmd)
+			clientOpts.SkipVersionCheck = true
+			if client, err := a.NewWazuhClient(cmd.Context(), cfg, clientOpts); err == nil {
+				if info, err := client.GetServerInfo(cmd.Context()); err == nil && strings.TrimSpace(info.GetApiVersion()) != "" {
+					ver = strings.TrimSpace(info.GetApiVersion())
+					if !a.SkipVersionCheck {
+						if w := actions.CompatibilityWarning(ver); w != "" {
+							fmt.Fprintln(cmd.ErrOrStderr(), "warning:", w)
+						}
+					}
+				} else if err != nil {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not query Wazuh manager version (%v); falling back to %s\n", err, actions.SupportedWazuhVersion)
+				}
+			} else {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not connect to Wazuh manager to detect version (%v); falling back to %s\n", err, actions.SupportedWazuhVersion)
+			}
+		} else if a.Verbose {
+			fmt.Fprintf(cmd.ErrOrStderr(), "no wazctl config loaded; defaulting agent version to %s\n", actions.SupportedWazuhVersion)
+		}
+		if ver == "" {
+			ver = actions.SupportedWazuhVersion
+		}
+	}
+
+	return manager, ver, nil
 }
 
 func newAgentsKeyCmd(app *App) *cobra.Command {
@@ -450,5 +596,51 @@ func agentsSummaryTable(summary *actions.AgentsSummary) *printers.TableData {
 			[]string{"config_not_synced", strconv.Itoa(int(cfg.GetNotSynced()))},
 		)
 	}
+	return tbl
+}
+
+func agentAddAPITable(name string, resp *wasabi.ApiControllersAgentControllerAddAgent200Response) *printers.TableData {
+	tbl := &printers.TableData{
+		Headers: []string{"FIELD", "VALUE"},
+	}
+	if resp == nil || resp.Data == nil {
+		return tbl
+	}
+	key := resp.Data.GetKey()
+	tbl.Rows = append(tbl.Rows,
+		[]string{"method", string(actions.AgentEnrollMethodAPI)},
+		[]string{"id", resp.Data.GetId()},
+		[]string{"name", name},
+		[]string{"key", key},
+		[]string{"import_cmd", fmt.Sprintf("sudo /var/ossec/bin/manage_agents -i '%s'", key)},
+	)
+	return tbl
+}
+
+func agentDeployTable(plan *actions.AgentDeployPlan) *printers.TableData {
+	tbl := &printers.TableData{
+		Headers: []string{"FIELD", "VALUE"},
+	}
+	if plan == nil {
+		return tbl
+	}
+	tbl.Rows = append(tbl.Rows,
+		[]string{"method", plan.Method},
+		[]string{"os", plan.OS},
+		[]string{"arch", plan.Arch},
+		[]string{"version", plan.Version},
+		[]string{"manager", plan.Manager},
+	)
+	if plan.Name != "" {
+		tbl.Rows = append(tbl.Rows, []string{"name", plan.Name})
+	}
+	if plan.Groups != "" {
+		tbl.Rows = append(tbl.Rows, []string{"groups", plan.Groups})
+	}
+	tbl.Rows = append(tbl.Rows,
+		[]string{"package_url", plan.PackageURL},
+		[]string{"command", plan.Command},
+		[]string{"start_command", plan.StartCommand},
+	)
 	return tbl
 }

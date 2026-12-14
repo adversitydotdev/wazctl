@@ -54,6 +54,7 @@ Every structured command supports three output formats:
 | --- | --- |
 | `agents list`, `agents outdated`, `groups agents` | `ID`, `NAME`, `IP`, `STATUS`, `VERSION`, `GROUPS` |
 | `agents summary` | `METRIC`, `COUNT` |
+| `agents add` | `FIELD`, `VALUE` |
 | `groups list` | `NAME`, `AGENTS`, `CONFIG_SUM`, `MERGED_SUM` |
 | `rules list` | `ID`, `LEVEL`, `GROUPS`, `FILENAME`, `DESCRIPTION` |
 | `rules files`, `decoders files` | `FILENAME`, `DIR`, `STATUS` |
@@ -72,6 +73,7 @@ Every structured command supports three output formats:
 
 Several file-fetching and low-level commands provide a `--raw` flag that bypasses JSON/YAML formatting and writes verbatim bytes to `stdout`:
 
+- `wazctl agents add --raw` — prints only the raw base64 key (`--method api`) or raw install command (`--method deploy`)
 - `wazctl agents key <id> --raw` — prints only the base64 registration key
 - `wazctl groups config get <group> --raw` — prints raw `agent.conf` XML
 - `wazctl rules get <file> --raw` — prints raw rule XML

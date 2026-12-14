@@ -53,7 +53,7 @@ Manage enrolled Wazuh agents.
 | `wazctl agents summary` | Fleet connection, config sync, and OS summary | *(global flags)* |
 | `wazctl agents outdated` | List agents older than the manager | *(query flags)* |
 | `wazctl agents upgrade-status [agent-id...]` | Check WPK upgrade task results | *(global flags)* |
-| `wazctl agents add` | Register a new agent | `-n, --name` *(required)*, `--ip` |
+| `wazctl agents add` | Enroll an agent via API pre-registration or Dashboard-style deploy command | `--method` (`api\|deploy`, default `api`), `-n, --name`, `--ip` (`api`), `--os` (`deb\|rpm\|macos\|windows`), `--arch`, `--manager`, `--version`, `--group`, `--registration-password` (`deploy`), `--raw` |
 | `wazctl agents key <agent-id>` | Fetch an agent's registration key | `--raw` |
 | `wazctl agents remove [agent-id...]` *(aliases: `delete`, `rm`)* | Remove agents by ID or filters (`--all`) | `--all`, `--status` (default `all`), `--older-than`, `--purge`, `--q`, `-y, --yes` |
 | `wazctl agents reconnect [agent-id...]` | Force agents to reconnect | `--all`, `-y, --yes` |
