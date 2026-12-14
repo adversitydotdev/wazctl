@@ -333,7 +333,7 @@ Available on every command:
 | `wazctl agents summary` | Fleet connection, config sync, and OS summary | (global flags) |
 | `wazctl agents outdated` | List agents older than the manager | `--search`, `--sort`, `--q`, `--limit`, `--offset` |
 | `wazctl agents upgrade-status [id...]` | Check WPK upgrade task results | (global flags) |
-| `wazctl agents add` | Register a new agent | `-n, --name` (required), `--ip` |
+| `wazctl agents add` | Enroll an agent (API pre-registration or deploy one-liner) | `--method` (`api\|deploy`, default `api`), `-n, --name`, `--ip` (`api`), `--os` (`deb\|rpm\|macos\|windows`), `--arch`, `--manager`, `--version`, `--group`, `--registration-password` (`deploy`), `--raw` |
 | `wazctl agents key <id>` | Fetch an agent's registration key | `--raw` |
 | `wazctl agents remove [id...]` | Remove agents by ID or filters | `--all`, `--status`, `--older-than`, `--purge`, `--q`, `-y, --yes` |
 | `wazctl agents reconnect [id...]` | Force agents to reconnect | `--all`, `-y, --yes` |
@@ -382,6 +382,17 @@ wazctl localenv docker start
 wazctl localenv docker stop
 # To remove containers and volumes:
 wazctl localenv docker clean
+```
+
+### Enroll a Wazuh agent
+
+```bash
+# Dashboard-style all-in-one install + auto-enrollment (wazuh-authd, port 1515)
+wazctl agents add --method deploy --os macos --name test1 --raw
+wazctl agents add --method deploy --os deb --arch amd64 --name web-01 --group linux,prod -o table
+
+# Pre-registration via manager API (POST /agents; import key with manage_agents -i)
+wazctl agents add --name web-01 -o table
 ```
 
 ### Add a Wazuh manager user

@@ -3,6 +3,8 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -289,4 +291,171 @@ func TestDockerSubcommandsAndFalseFlag(t *testing.T) {
 	if !stub.cleaned {
 		t.Fatal("expected docker clean to run")
 	}
+}
+
+func TestAgentsAddAPIMethod(t *testing.T) {
+	newMockApp := func() *App {
+		return fakeApp(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case "/security/user/authenticate":
+				return fakeJSONResp(http.StatusOK, `{"data":{"token":"tok"},"error":0}`), nil
+			case "/agents":
+				return fakeJSONResp(http.StatusOK, `{"data":{"id":"001","key":"MDAxIHRlc3QgYW55IGFiYw=="},"error":0}`), nil
+			default:
+				return fakeJSONResp(http.StatusNotFound, `{}`), nil
+			}
+		})
+	}
+
+	t.Run("default json output", func(t *testing.T) {
+		root := NewRootCmd(newMockApp())
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"agents", "add", "--name", "test", "--skip-version-check"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("agents add error: %v", err)
+		}
+		if !strings.Contains(out.String(), `"id": "001"`) || !strings.Contains(out.String(), `"key": "MDAxIHRlc3QgYW55IGFiYw=="`) {
+			t.Errorf("unexpected json output:\n%s", out.String())
+		}
+	})
+
+	t.Run("table output includes manage_agents import command", func(t *testing.T) {
+		root := NewRootCmd(newMockApp())
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"agents", "add", "--name", "test", "-o", "table", "--skip-version-check"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("agents add -o table error: %v", err)
+		}
+		got := out.String()
+		for _, want := range []string{"FIELD", "VALUE", "001", "MDAxIHRlc3QgYW55IGFiYw==", "manage_agents -i"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("table output missing %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("raw prints only base64 key", func(t *testing.T) {
+		root := NewRootCmd(newMockApp())
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"agents", "add", "--name", "test", "--raw", "--skip-version-check"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("agents add --raw error: %v", err)
+		}
+		if got := strings.TrimSpace(out.String()); got != "MDAxIHRlc3QgYW55IGFiYw==" {
+			t.Errorf("raw output = %q, want base64 key", got)
+		}
+	})
+}
+
+func TestAgentsAddDeployMethod(t *testing.T) {
+	t.Run("auto-detects manager from config and version from live API", func(t *testing.T) {
+		app := fakeApp(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case "/security/user/authenticate":
+				return fakeJSONResp(http.StatusOK, `{"data":{"token":"tok"},"error":0}`), nil
+			case "/":
+				return fakeJSONResp(http.StatusOK, `{"data":{"api_version":"4.13.1"},"error":0}`), nil
+			default:
+				return fakeJSONResp(http.StatusNotFound, `{}`), nil
+			}
+		})
+
+		root := NewRootCmd(app)
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"agents", "add", "--method", "deploy", "--os", "macos", "--name", "test1", "--skip-version-check"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("agents add --method deploy error: %v", err)
+		}
+
+		var plan actions.AgentDeployPlan
+		if err := json.Unmarshal(out.Bytes(), &plan); err != nil {
+			t.Fatalf("unmarshal deploy plan: %v\noutput:\n%s", err, out.String())
+		}
+		if plan.Method != "deploy" || plan.OS != "macos" || plan.Arch != "arm64" {
+			t.Errorf("unexpected plan metadata: %+v", plan)
+		}
+		if plan.Manager != "wazuh.local" || plan.Version != "4.13.1" || plan.Name != "test1" {
+			t.Errorf("expected manager=wazuh.local version=4.13.1 name=test1, got %+v", plan)
+		}
+		if !strings.Contains(plan.Command, "wazuh-agent-4.13.1-1.arm64.pkg") || !strings.Contains(plan.Command, "WAZUH_MANAGER='wazuh.local'") {
+			t.Errorf("unexpected deploy command: %s", plan.Command)
+		}
+	})
+
+	t.Run("offline with explicit manager and version requires no config or API", func(t *testing.T) {
+		app := &App{
+			LoadConfig: func(string) (*configurations.WazuhCtlConfig, error) {
+				return nil, errors.New("no config file")
+			},
+		}
+
+		root := NewRootCmd(app)
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{
+			"agents", "add",
+			"--method", "deploy",
+			"--os", "macos",
+			"--name", "test1",
+			"--manager", "localhost",
+			"--version", "4.12.0",
+			"--raw",
+		})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("offline deploy error: %v", err)
+		}
+		want := `curl -so wazuh-agent.pkg https://packages.wazuh.com/4.x/macos/wazuh-agent-4.12.0-1.arm64.pkg && echo "WAZUH_MANAGER='localhost' && WAZUH_AGENT_NAME='test1'" > /tmp/wazuh_envs && sudo installer -pkg ./wazuh-agent.pkg -target /`
+		if got := strings.TrimSpace(out.String()); got != want {
+			t.Errorf("raw deploy command =\n  %s\nwant:\n  %s", got, want)
+		}
+	})
+
+	t.Run("falls back to SupportedWazuhVersion when manager API is unreachable", func(t *testing.T) {
+		app := fakeApp(func(r *http.Request) (*http.Response, error) {
+			return nil, errors.New("connection refused")
+		})
+
+		root := NewRootCmd(app)
+		var out, errOut bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&errOut)
+		root.SetArgs([]string{"agents", "add", "--method", "deploy", "--os", "deb", "-o", "table"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("deploy fallback error: %v", err)
+		}
+		if !strings.Contains(out.String(), actions.SupportedWazuhVersion) {
+			t.Errorf("expected fallback version %s in output:\n%s", actions.SupportedWazuhVersion, out.String())
+		}
+		if !strings.Contains(errOut.String(), "falling back to "+actions.SupportedWazuhVersion) {
+			t.Errorf("expected fallback warning on stderr, got:\n%s", errOut.String())
+		}
+	})
+
+	t.Run("flag validation rejects mismatched flags", func(t *testing.T) {
+		badInvocations := [][]string{
+			{"agents", "add"}, // api mode missing --name
+			{"agents", "add", "--name", "test", "--os", "macos"},                  // deploy flag in api mode
+			{"agents", "add", "--method", "deploy"},                               // deploy mode missing --os
+			{"agents", "add", "--method", "deploy", "--os", "deb", "--ip", "ANY"}, // api flag in deploy mode
+			{"agents", "add", "--method", "unknown", "--name", "test"},            // invalid method
+		}
+		for _, args := range badInvocations {
+			root := NewRootCmd(fakeApp(nil))
+			root.SetOut(io.Discard)
+			root.SetErr(io.Discard)
+			root.SetArgs(args)
+			if err := root.Execute(); err == nil {
+				t.Errorf("expected error for args %v, got nil", args)
+			}
+		}
+	})
 }

@@ -53,24 +53,77 @@ wazctl agents outdated --sort "+version" --limit 100 -o table
 
 ## Enrolling Agents & Retrieving Keys
 
-### Register a New Agent
+Wazuh supports two distinct enrollment workflows, and `wazctl agents add` supports both via `--method`:
+
+| Method | Flag | How it works | Best for |
+| --- | --- | --- | --- |
+| **API pre-registration** *(default)* | `--method api` | Calls `POST /agents` on the manager to pre-create the agent record and return its ID + base64 `client.keys` entry. You then import that key on the endpoint with `manage_agents -i`. No `wazuh-authd` (port `1515`) required. | Automation (Ansible, Terraform, cloud-init) or environments where port `1515` is closed. |
+| **Deploy one-liner** | `--method deploy` | Generates a Wazuh Dashboard-style install command for the target OS/architecture (`deb`, `rpm`, `macos`, `windows`). Running the command on the endpoint installs `wazuh-agent` and auto-enrolls it via `wazuh-authd` (port `1515`). | Quick all-in-one endpoint onboarding matching the Wazuh Dashboard "Deploy new agent" UI. |
+
+### Method 1: API Pre-Registration (`--method api`, default)
 
 ```bash
-# Register an agent allowing any IP
+# Register an agent allowing any IP (returns JSON with id and base64 key)
 wazctl agents add --name web-prod-01
 
-# Restrict enrollment to a specific IP or CIDR
-wazctl agents add -n db-prod-01 --ip 10.20.30.40
+# Restrict enrollment to a specific IP or CIDR and show a table with the import command
+wazctl agents add -n db-prod-01 --ip 10.20.30.40 -o table
+
+# Print only the raw base64 client.keys entry
+KEY=$(wazctl agents add --name web-prod-01 --raw)
 ```
 
-Flags:
+The returned `key` is a base64-encoded `client.keys` record (`<id> <name> <ip> <preshared_key>`). You do **not** need to base64-decode it — pass it directly to `manage_agents -i` on the endpoint, configure `<address>` in `ossec.conf`, and restart `wazuh-agent`:
 
-- `-n, --name <name>` *(required)*: agent name
-- `--ip <ip|cidr|ANY>` *(optional)*: agent IP address, CIDR range, or `ANY`
+```bash
+# Linux
+sudo /var/ossec/bin/manage_agents -i "<key>"
+sudo systemctl restart wazuh-agent
 
-The response includes the newly assigned agent `id` and registration `key`.
+# macOS
+sudo /Library/Ossec/bin/manage_agents -i "<key>"
+sudo /Library/Ossec/bin/wazuh-control restart
+```
+
+### Method 2: Deploy One-Liner (`--method deploy`)
+
+Generates the same all-in-one package download + auto-enrollment command as the Wazuh Dashboard UI. By default, `wazctl` resolves the manager host from your config (`wazuh_instance.endpoint`) and queries the live manager API for the Wazuh version (falling back to the built-in supported version if unreachable). Pass both `--manager` and `--version` to generate commands completely offline.
+
+```bash
+# macOS (Apple Silicon default) — structured JSON with package_url, command, and start_command
+wazctl agents add --method deploy --os macos --name test1
+
+# Copy-paste ready shell command only (--raw)
+wazctl agents add --method deploy --os macos --name test1 --raw
+
+# Debian/Ubuntu with explicit arch, groups, and table view
+wazctl agents add --method deploy --os deb --arch amd64 --name web-01 --group linux,prod -o table
+
+# RHEL/CentOS/Rocky/Amazon Linux
+wazctl agents add --method deploy --os rpm --arch x86_64 --name db-01 --raw
+
+# Windows PowerShell MSI command generated offline (no config or API needed)
+wazctl agents add --method deploy --os windows --manager 10.20.30.10 --version 4.12.0 --name win-01 --raw
+```
+
+Flags for `wazctl agents add`:
+
+| Flag | Method | Description |
+| --- | --- | --- |
+| `--method <api\|deploy>` | both | Enrollment method (default: `api`). |
+| `-n, --name <name>` | both | Agent name (required for `api`; optional for `deploy` — defaults to endpoint hostname). |
+| `--raw` | both | Print only the raw base64 key (`api`) or raw install command (`deploy`). |
+| `--ip <ip\|cidr\|ANY>` | `api` | Restrict agent IP address, CIDR range, or `ANY`. |
+| `--os <deb\|rpm\|macos\|windows>` | `deploy` | Target OS/package format (required for `deploy`; also accepts `ubuntu`, `debian`, `rhel`, `centos`, `darwin`, `win`). |
+| `--arch <arch>` | `deploy` | Target CPU architecture (defaults: `amd64` for `deb`/`windows`, `x86_64` for `rpm`, `arm64` for `macos`). |
+| `--manager <host>` | `deploy` | Manager address for `WAZUH_MANAGER` (defaults to configured `wazuh_instance.endpoint`). |
+| `--version <ver>` | `deploy` | Agent package version (defaults to live manager API version, or built-in fallback). |
+| `--group <groups>` | `deploy` | Agent group(s) for `WAZUH_AGENT_GROUP` (comma-separated or repeatable). |
+| `--registration-password <pass>` | `deploy` | Enrollment password for `WAZUH_REGISTRATION_PASSWORD`. |
 
 ### Fetch an Agent's Registration Key
+
+For agents already registered on the manager, retrieve their base64 `client.keys` entry at any time:
 
 ```bash
 # Structured JSON response
