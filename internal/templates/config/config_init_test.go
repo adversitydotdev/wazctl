@@ -23,8 +23,8 @@ func TestScaffoldRoundTrips(t *testing.T) {
 		t.Errorf("indexer port = %q, want 9200", got.IndexerInstanceConfiguration.Port)
 	}
 	wantRepo := "v" + wasabi.WazuhAPIVersion
-	if got.LocalInstanceConfiguration.RepoVersion != wantRepo {
-		t.Errorf("local.repoVersion = %q, want %q", got.LocalInstanceConfiguration.RepoVersion, wantRepo)
+	if got.RepoVersion != wantRepo {
+		t.Errorf("local.repoVersion = %q, want %q", got.RepoVersion, wantRepo)
 	}
 	if got.WazuhInstanceConfigurations.SkipTlsVerify {
 		t.Errorf("wazuh.skipTlsVerify = true, want false by default")
