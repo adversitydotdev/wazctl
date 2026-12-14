@@ -1,12 +1,12 @@
 # Wazuh Compatibility
 
-Each `wazctl` release is compiled against **one** specific Wazuh API version — the exact version of [`wasabi`](https://github.com/adversitydotdev/wasabi) (our Go SDK generated from the official Wazuh OpenAPI spec) pinned in `go.mod`.
+`wazctl` uses independent semantic versioning and supports a **range** of Wazuh 4.x releases (`MinSupportedWazuhVersion` through the [`wasabi`](https://github.com/adversitydotdev/wasabi) version pinned in `go.mod`). A single `wazctl` binary can manage clusters on different supported Wazuh versions without switching binaries.
 
-You can check which Wazuh version your binary targets at any time:
+You can check which Wazuh range your binary supports at any time:
 
 ```bash
 wazctl --version
-# wazctl version 0.8.0 (built for Wazuh 4.12.0)
+# wazctl version 0.9.0 (Wazuh 4.12.0-4.14.1)
 ```
 
 ---
@@ -15,20 +15,16 @@ wazctl --version
 
 | Your Wazuh Server Version | Support Status | CLI Behavior |
 | --- | --- | --- |
-| **Exact match** (`server == built`) | **Supported.** CI runs integration tests against a real `wazuh/wazuh-manager` container of this exact version. | No warning. |
-| **Newer, same major** (`server > built`, same major) | **Best effort.** Usually works, though Wazuh occasionally changes API schemas or parameters within a major release. | Prints a warning on `stderr`. |
-| **Older, same major** (`server < built`) | **Not supported.** Newer endpoints or query parameters may fail. | Prints a warning on `stderr`. |
-| **Different major** (`server.major != built.major`) | **Not supported.** | Prints a warning on `stderr`. |
-
-!!! tip "Rule of thumb"
-    **Pick the newest `wazctl` release built for a Wazuh version `<=` your server's version.**
-    Each GitHub release's notes identify the Wazuh version it targets.
+| **Within range** (`min <= server <= max`) | **Supported.** CI runs integration tests against live `wazuh/wazuh-manager` containers at both the minimum and maximum supported versions. | No warning. |
+| **Newer than max, same major** (`server > max`, same major) | **Best effort.** Usually works, though Wazuh occasionally changes API schemas or parameters within a major release. | Prints a warning on `stderr`. |
+| **Older than min, same major** (`server < min`) | **Not supported.** Newer endpoints or query parameters may fail. | Prints a warning on `stderr`. |
+| **Different major** (`server.major != max.major`) | **Not supported.** | Prints a warning on `stderr`. |
 
 ---
 
 ## Automatic Version Checking
 
-Whenever `wazctl` initializes a manager API client, it queries `GET /` (`GetServerInfo`) on a best-effort basis and compares the server's `api_version` against `wazctl`'s compiled target version:
+Whenever `wazctl` initializes a manager API client, it queries `GET /` (`GetServerInfo`) on a best-effort basis and compares the server's `api_version` against `wazctl`'s supported range:
 
 - Warnings are written to **`stderr`** (never `stdout`), so piping JSON/YAML output to `jq` or `yq` stays clean.
 - If the version check request itself fails, `wazctl` does not block your command.
@@ -38,15 +34,16 @@ Whenever `wazctl` initializes a manager API client, it queries `GET /` (`GetServ
 wazctl test auth --info
 ```
 
-Example when targeting a newer manager:
+Example when targeting a manager newer than the tested range:
 
 ```json
 {
-  "api_version": "4.13.0",
+  "api_version": "4.15.0",
   "authenticated": true,
   "hostname": "wazuh-manager",
-  "supported_version": "4.12.0",
-  "warning": "Wazuh 4.13.0 is newer than the version this wazctl is built for (4.12.0); this usually works, but Wazuh sometimes changes its API within a major. A newer wazctl may be available"
+  "supported_range": "4.12.0-4.14.1",
+  "supported_version": "4.14.1",
+  "warning": "Wazuh 4.15.0 is newer than the latest version this wazctl is tested against (4.14.1); this usually works, but Wazuh sometimes changes its API within a major. A newer wazctl may be available"
 }
 ```
 
@@ -62,9 +59,9 @@ wazctl --skip-version-check agents list -o table
 
 ## How `wasabi` Upgrades Work
 
-`wazctl` tracks Wazuh releases conservatively:
+`wazctl` tracks Wazuh releases via `wasabi` while keeping backward compatibility across its declared 4.x range:
 
 1. Dependabot opens a PR in the `wasabi` group whenever a new `wasabi` version is published for a new Wazuh release.
 2. `wasabi` PRs are **never auto-merged**.
-3. The CI `integration` job extracts the exact `wasabi` version from `go.mod`, boots `wazuh/wazuh-manager:<version>`, and runs the full integration test suite (`go test -tags integration ./integration/`) against that live container.
-4. Only after unit tests, linting, and live integration tests pass is the upgrade merged and released.
+3. The CI `integration` matrix boots live `wazuh/wazuh-manager` containers for **both** the minimum supported Wazuh version (`4.12.0`) and the new `wasabi` version from `go.mod`, and runs the full integration test suite (`go test -tags integration ./integration/`) against both.
+4. Only after unit tests, linting, and both live integration runs pass is the upgrade merged and released.

@@ -114,9 +114,9 @@ func NewRootCmd(app *App) *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:   "wazctl",
 		Short: "CLI control for Wazuh instances",
-		// Reported as e.g. "0.6.0 (built for Wazuh 4.12.0)": the Wazuh version this
-		// build supports. See README "Wazuh compatibility".
-		Version:       version + " (built for Wazuh " + actions.SupportedWazuhVersion + ")",
+		// Reported as e.g. "0.9.0 (Wazuh 4.12.0-4.14.1)": the Wazuh version range
+		// this build supports. See README "Wazuh compatibility".
+		Version:       version + " (Wazuh " + actions.SupportedWazuhRange() + ")",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
