@@ -1,7 +1,7 @@
 package actions
 
 import (
-	"crypto/tls"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,7 +11,7 @@ import (
 	"github.com/adversitydotdev/wazctl/models/configurations"
 )
 
-type Response struct {
+type authResponse struct {
 	Data struct {
 		Token string `json:"token"`
 	} `json:"data"`
@@ -19,26 +19,27 @@ type Response struct {
 }
 
 // AuthWithUsernameAndPassword authenticates against the Wazuh manager API and
-// returns the JWT.
-func AuthWithUsernameAndPassword(config configurations.WazuhCtlConfig) (string, error) {
-	wc := config.WazuhInstanceConfigurations
+// returns the JWT using a background context and default client options.
+func AuthWithUsernameAndPassword(cfg configurations.WazuhCtlConfig) (string, error) {
+	return Authenticate(context.Background(), &cfg, ClientOptions{})
+}
 
-	url := fmt.Sprintf("%s://%s:%s/security/user/authenticate",
-		wc.Protocol, wc.Endpoint, wc.Port)
+// Authenticate exchanges basic credentials against /security/user/authenticate
+// for a Wazuh API JWT.
+func Authenticate(ctx context.Context, cfg *configurations.WazuhCtlConfig, opts ClientOptions) (string, error) {
+	serverURL, err := wazuhServerURL(cfg)
+	if err != nil {
+		return "", err
+	}
 
-	req, err := http.NewRequest(http.MethodPost, url, nil)
+	wc := cfg.WazuhInstanceConfigurations
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, serverURL+"/security/user/authenticate", nil)
 	if err != nil {
 		return "", fmt.Errorf("creating auth request: %w", err)
 	}
-
 	req.SetBasicAuth(wc.WuiUsername, wc.WuiPassword)
 
-	client := &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: wc.SkipTlsVerify},
-		},
-	}
-
+	client := opts.httpClient(wc.SkipTlsVerify)
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("sending auth request: %w", err)
@@ -55,12 +56,12 @@ func AuthWithUsernameAndPassword(config configurations.WazuhCtlConfig) (string, 
 			resp.Status, strings.TrimSpace(string(body)))
 	}
 
-	var response Response
-	if err := json.Unmarshal(body, &response); err != nil {
+	var parsed authResponse
+	if err := json.Unmarshal(body, &parsed); err != nil {
 		return "", fmt.Errorf("parsing auth response: %w", err)
 	}
 
-	token := strings.TrimSpace(response.Data.Token)
+	token := strings.TrimSpace(parsed.Data.Token)
 	if token == "" {
 		return "", fmt.Errorf("authentication response contained no token")
 	}

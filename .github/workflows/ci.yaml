@@ -33,6 +33,11 @@ jobs:
       - run: go vet ./...
       - run: go vet -tags integration ./integration/
 
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.1
+
       - run: go test -race ./...
 
   integration:

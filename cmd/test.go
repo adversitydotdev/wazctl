@@ -1,39 +1,62 @@
-/*
-Copyright © 2025 stllr
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-*/
 package cmd
 
 import (
+	"fmt"
+
+	"github.com/adversitydotdev/wazctl/pkg/actions"
 	"github.com/spf13/cobra"
 )
 
-// testCmd represents the test command
-var testCmd = &cobra.Command{
-	Use:   "test",
-	Short: "collection of commands for testing various aspects of wazuh",
+func newTestCmd(app *App) *cobra.Command {
+	testCmd := &cobra.Command{
+		Use:   "test",
+		Short: "Test connectivity and authentication against Wazuh",
+	}
+	testCmd.AddCommand(newTestAuthCmd(app))
+	return testCmd
 }
 
-func init() {
-	rootCmd.AddCommand(testCmd)
+func newTestAuthCmd(app *App) *cobra.Command {
+	var info bool
 
-	testCmd.AddCommand(authCmd)
+	cmd := &cobra.Command{
+		Use:   "auth",
+		Short: "Authenticate against the configured Wazuh endpoint and print the JWT",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !info && !cmd.Flags().Changed("output") {
+				cfg, err := app.LoadConfig(app.ConfigPath)
+				if err != nil {
+					return err
+				}
+				token, err := actions.Authenticate(cmd.Context(), cfg, app.clientOptions(cmd))
+				if err != nil {
+					return err
+				}
+				fmt.Fprintln(cmd.OutOrStdout(), token)
+				return nil
+			}
 
+			client, err := app.wazuhClient(cmd)
+			if err != nil {
+				return err
+			}
+			serverInfo, err := client.GetServerInfo(cmd.Context())
+			if err != nil {
+				return err
+			}
+			summary := map[string]any{
+				"authenticated":     true,
+				"api_version":       serverInfo.GetApiVersion(),
+				"supported_version": actions.SupportedWazuhVersion,
+				"hostname":          serverInfo.GetHostname(),
+			}
+			if w := actions.CompatibilityWarning(serverInfo.GetApiVersion()); w != "" {
+				summary["warning"] = w
+			}
+			return app.print(cmd, summary, nil)
+		},
+	}
+
+	cmd.Flags().BoolVar(&info, "info", false, "print structured connection and server version info instead of the raw JWT")
+	return cmd
 }

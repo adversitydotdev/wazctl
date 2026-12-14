@@ -1,38 +1,94 @@
-/*
-Copyright © 2025 stllr
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-*/
 package cmd
 
 import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/adversitydotdev/wazctl/pkg/actions"
 	"github.com/spf13/cobra"
 )
 
-// apiCmd represents the api command
-var apiCmd = &cobra.Command{
-	Use:   "api",
-	Short: "Collection of commands for working with the Wazuh API",
+func newAPICmd(app *App) *cobra.Command {
+	apiCmd := &cobra.Command{
+		Use:   "api",
+		Short: "Work with the Wazuh API directly or via resource subcommands",
+	}
+	// Construct a dedicated agents subtree so its parent pointer is apiCmd.
+	apiCmd.AddCommand(
+		newAgentsCmd(app),
+		newAPIRequestCmd(app),
+	)
+	return apiCmd
 }
 
-func init() {
-	rootCmd.AddCommand(apiCmd)
+func newAPIRequestCmd(app *App) *cobra.Command {
+	var (
+		queryParams []string
+		data        string
+		filePath    string
+		contentType string
+		raw         bool
+	)
 
-	apiCmd.AddCommand(agentsCmd)
+	cmd := &cobra.Command{
+		Use:   "request <METHOD> <path>",
+		Short: "Send an authenticated raw HTTP request to any Wazuh API endpoint",
+		Example: strings.TrimSpace(`
+  wazctl api request GET /mitre/techniques -q limit=5
+  wazctl api request POST /events -d '{"events":["test"]}'
+  wazctl api request GET /rules/files/local_rules.xml -q raw=true --raw
+`),
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			method, reqPath := args[0], args[1]
+
+			q := url.Values{}
+			for _, kv := range queryParams {
+				k, v, ok := strings.Cut(kv, "=")
+				if !ok || strings.TrimSpace(k) == "" {
+					return fmt.Errorf("invalid query parameter %q: expected key=value", kv)
+				}
+				q.Add(strings.TrimSpace(k), v)
+			}
+
+			var body []byte
+			if filePath != "" {
+				var err error
+				body, err = readInputBytes(cmd, filePath)
+				if err != nil {
+					return err
+				}
+			} else if data != "" {
+				body = []byte(data)
+			}
+
+			client, err := app.wazuhClient(cmd)
+			if err != nil {
+				return err
+			}
+
+			respBody, _, err := client.RawRequest(cmd.Context(), actions.RawRequestOptions{
+				Method:      method,
+				Path:        reqPath,
+				Query:       q,
+				Body:        body,
+				ContentType: contentType,
+			})
+			if err != nil {
+				return err
+			}
+
+			return writeRawOrStructured(app, cmd, respBody, raw)
+		},
+	}
+
+	f := cmd.Flags()
+	f.StringArrayVarP(&queryParams, "query", "q", nil, "query parameter in key=value form (repeatable)")
+	f.StringVarP(&data, "data", "d", "", "inline request body string")
+	f.StringVarP(&filePath, "file", "f", "", "read request body from file (use - for stdin)")
+	f.StringVar(&contentType, "content-type", "", "request Content-Type header (default: application/json when body is set)")
+	f.BoolVar(&raw, "raw", false, "write response body verbatim without JSON/YAML formatting")
+	cmd.MarkFlagsMutuallyExclusive("data", "file")
+	return cmd
 }

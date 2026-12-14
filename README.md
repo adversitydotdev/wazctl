@@ -5,9 +5,9 @@
 
 # wazctl - Your Wazuh Command-Line Companion
 
-[](https://golang.org)
-[](https://opensource.org/licenses/MIT)
-[](https://www.google.com/search?q=https://github.com/adversitydotdev/wazctl/blob/main/CONTRIBUTING.md)
+[![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go&logoColor=white)](https://golang.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Contributing](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 `wazctl` is a powerful, intuitive command-line interface (CLI) designed to streamline your interactions with the Wazuh Security Platform. Whether you're managing agents, testing new rules, or automating security tasks, `wazctl` is the tool you need to get the job done efficiently.
 
@@ -81,7 +81,7 @@ First, you need to tell `wazctl` how to connect to your Wazuh manager. Generate 
 wazctl init config
 ```
 
-This will create a `.wazctl.yaml` file in your current directory with the following structure:
+This will create a `.wazctl.yaml` file (mode `0600`) in your current directory with the following structure:
 
 ```yaml
 wazuh:
@@ -91,7 +91,8 @@ wazuh:
   wuiPassword: password
   wuiUsername: wui
   httpDebug: false
-  skipTlsVerify: true
+  # Set to true only for self-signed certificates (e.g. local Docker).
+  skipTlsVerify: false
 indexer:
   endpoint: your-instance.com
   port: "9200"
@@ -99,12 +100,19 @@ indexer:
   indexerPassword: password
   indexerUsername: wui
   httpDebug: false
-  skipTlsVerify: true
+  skipTlsVerify: false
 local:
-  repoVersion: "v4.12.0"   # include the leading 'v' for the version
+  repoVersion: "v4.12.0" # include the leading 'v'
 ```
 
-Edit this file with your Wazuh API credentials and endpoint details. `wazctl` looks for config in (first found wins): `.wazctl.yaml`, `~/.wazctl.yaml`, `~/.config/wazctl.yaml`.
+Edit this file with your Wazuh API credentials and endpoint details. `wazctl` looks for config in (first found wins): `--config` / `WAZCTL_CONFIG`, `.wazctl.yaml`, `~/.wazctl.yaml`, `~/.config/wazctl.yaml`.
+
+Any field can also be set or overridden via environment variables (and you can run completely without a config file in CI):
+
+- `WAZCTL_CONFIG`
+- `WAZCTL_ENDPOINT`, `WAZCTL_PORT`, `WAZCTL_PROTOCOL`, `WAZCTL_USERNAME`, `WAZCTL_PASSWORD`, `WAZCTL_SKIP_TLS_VERIFY`, `WAZCTL_HTTP_DEBUG`
+- `WAZCTL_INDEXER_ENDPOINT`, `WAZCTL_INDEXER_PORT`, `WAZCTL_INDEXER_PROTOCOL`, `WAZCTL_INDEXER_USERNAME`, `WAZCTL_INDEXER_PASSWORD`, `WAZCTL_INDEXER_SKIP_TLS_VERIFY`, `WAZCTL_INDEXER_HTTP_DEBUG`
+- `WAZCTL_LOCAL_REPO_VERSION`
 
 ### 2. Test Your Connection
 
@@ -215,9 +223,11 @@ The first time you run `--start`, wazctl clones the wazuh-docker repo into `~/.w
 
 | Command | Effect |
 |---------|--------|
-| `wazctl localenv docker --start` | Clone repo (if needed), generate certs, start the stack. Dashboard is at **https://localhost** (user `admin`, password `SecretPassword`). |
-| `wazctl localenv docker --stop` | Stop containers; data and `~/.wazuh-docker` are left in place. |
-| `wazctl localenv docker --clean` | Stop containers, remove volumes, and delete `~/.wazuh-docker`. Use this for a full reset. |
+| `wazctl localenv docker start` | Clone repo (if needed), generate certs, start the stack (`--version`, `--no-wait`). Dashboard is at **https://localhost** (user `admin`, password `SecretPassword`). |
+| `wazctl localenv docker stop` | Stop containers; data and `~/.wazuh-docker` are left in place. |
+| `wazctl localenv docker clean` | Stop containers, remove volumes, and delete `~/.wazuh-docker` (`-y/--yes` skips confirmation). Use this for a full reset. |
+
+Legacy flags (`wazctl localenv docker --start|--stop|--clean`) remain supported for backwards compatibility.
 
 ### Suggested workflow: try local stack first, then add config
 
@@ -235,30 +245,53 @@ The first time you run `--start`, wazctl clones the wazuh-docker repo into `~/.w
 
 All commands and flags. Use `wazctl [command] --help` for details.
 
+### Global Flags
+
+Available on every command:
+
+- `--config <path>`: explicit config file path (overrides default search and `WAZCTL_CONFIG`)
+- `-o, --output <format>`: output format (`json`, `yaml`, or `table`; default `json`)
+- `--timeout <duration>`: HTTP request timeout (default `30s`)
+- `--verbose`: print verbose diagnostic output on stderr
+- `--skip-version-check`: skip checking Wazuh server version compatibility
+
 | Command | Description | Flags |
 |---------|-------------|--------|
-| `wazctl` | Base CLI (no default action) | `-h, --help` |
+| `wazctl` | Base CLI (no default action) | `-h, --help`, `-v, --version` |
 | **init** | Scaffold config or rule files | `-h, --help` |
-| `wazctl init config` | Create `.wazctl.yaml` in current directory | (none) |
-| `wazctl init rule` | Create a new rule test YAML file | `-n, --name` (required): base name for the file (e.g. `my_test` → `my_test.yaml`) |
-| **config** | Same as `init config` | (none) |
-| **rule** | Same as `init rule` | `-n, --name` (required) |
-| **localenv** | Launch or manage a local Wazuh instance | `-h, --help` |
-| `wazctl localenv docker` | Run Wazuh in Docker (clone repo, compose) | exactly one of `--start`: start instance, `--stop`: stop instance, `--clean`: remove instance (volumes) |
-| **api** | Wazuh API commands | `-h, --help` |
-| `wazctl api agents list` | List agents enrolled in the manager (JSON) | (none) |
-| **agents** | Same as `api agents` | `-h, --help` |
-| `wazctl agents list` | Same as `api agents list` | (none) |
-| `wazctl agents restart [id...]` | Restart agents by ID (also under `api agents`) | `--all`: restart every agent (required if no IDs) |
-| `wazctl agents upgrade [id...]` | Upgrade agents via WPK (also under `api agents`) | `--all`: every agent, `--version`: target version (default latest), `--force` |
-| **test** | Test connectivity and auth | `-h, --help` |
-| `wazctl test auth` | Authenticate and print JWT | (none) |
-| **user** | Manage users (Wazuh or Indexer) | `-h, --help` |
-| `wazctl user add` | Create a new user | `-u, --username` (required), `-p, --password` (required), `-c, --component` (required): `wazuh` or `indexer`, `-r, --role`: indexer role (required when `component=indexer`) |
-| **help** | Help for any command | `wazctl help [command]` |
-| **completion** | Shell completion (Cobra) | `wazctl completion [bash\|zsh\|fish\|powershell]` |
+| `wazctl init config` | Create `.wazctl.yaml` (mode `0600`) | `-p, --path`, `--force` |
+| `wazctl init rule` | Create a new rule test YAML file | `-n, --name` (required), `--force` |
+| **agents** (`agent`) | Manage Wazuh agents (also under `api agents`) | `-h, --help` |
+| `wazctl agents list` | List agents enrolled in the manager | `--status`, `--group`, `--search`, `--sort`, `--q`, `--limit`, `--offset` |
+| `wazctl agents summary` | Fleet connection, config sync, and OS summary | (global flags) |
+| `wazctl agents outdated` | List agents older than the manager | `--search`, `--sort`, `--q`, `--limit`, `--offset` |
+| `wazctl agents upgrade-status [id...]` | Check WPK upgrade task results | (global flags) |
+| `wazctl agents add` | Register a new agent | `-n, --name` (required), `--ip` |
+| `wazctl agents key <id>` | Fetch an agent's registration key | `--raw` |
+| `wazctl agents remove [id...]` | Remove agents by ID or filters | `--all`, `--status`, `--older-than`, `--purge`, `--q`, `-y, --yes` |
+| `wazctl agents reconnect [id...]` | Force agents to reconnect | `--all`, `-y, --yes` |
+| `wazctl agents restart [id...]` | Restart agents by ID, group, node, or all | `--group`, `--node`, `--all`, `-y, --yes` |
+| `wazctl agents upgrade [id...]` | Upgrade agents via WPK | `--all`, `--version`, `--force`, `-y, --yes` |
+| **groups** (`group`) | Manage agent groups and `agent.conf` | `-h, --help` |
+| `wazctl groups list\|create\|delete` | Manage agent groups | `--groups`, query flags, `-y, --yes` |
+| `wazctl groups agents <group>` | List agents in a group | `--status`, query flags |
+| `wazctl groups assign\|unassign <group> <id...>` | Assign or remove agents from a group | `--force-single-group` (assign) |
+| `wazctl groups config get\|put <group>` | Read or upload a group's `agent.conf` | `--raw` (get), `-f, --file` (put; `-` for stdin) |
+| **rules** | Manage Wazuh detection rules | `list`, `files`, `get <file> [--raw]`, `put <file> -f <path\|-> [--overwrite]`, `delete <file>` |
+| **decoders** (`decoder`) | Manage Wazuh log decoders | `list`, `files`, `get <file> [--raw]`, `put <file> -f <path\|-> [--overwrite]`, `delete <file>` |
+| **lists** (`cdb-lists`) | Manage Wazuh CDB lookup lists | `list`, `files`, `get <file> [--raw]`, `put <file> -f <path\|-> [--overwrite]`, `delete <file>` |
+| **logtest** | Test logs against decoders and rules | `run [-e <event> \| -f <path\|-> \| stdin] [--format] [--location] [--token]`, `end <token>` |
+| **manager** | Inspect and manage the Wazuh manager | `status`, `info`, `logs [--tag] [--level]`, `config get\|validate\|update`, `restart [-y]` |
+| **cluster** | Inspect and manage the Wazuh cluster | `status`, `nodes [--type] [--nodes]`, `health [--nodes]`, `sync-status [--nodes]`, `restart [--nodes] [-y]` |
+| **tasks** (`task`) | Inspect async manager tasks | `list [--tasks] [--agents] [--command] [--node] [--module] [--status]` |
+| **user** (`users`) | Manage users (Wazuh or Indexer) | `list`, `add`, `update <id>`, `delete <id...>`, `whoami [--policies]`, `role assign\|remove <uid> <rid...>` |
+| **rbac** | Manage Wazuh RBAC roles and policies | `roles list\|create\|delete`, `roles policy assign\|remove`, `policies list\|create\|delete` |
+| **api** | Direct Wazuh API access | `api request <METHOD> <path> [-q k=v] [-d body \| -f file] [--content-type] [--raw]`, `api agents ...` |
+| **localenv** | Launch or manage a local Wazuh instance | `docker start [--version] [--no-wait]`, `docker stop`, `docker clean [-y]` |
+| **test** | Test connectivity and auth | `test auth [--info]` |
+| **help** / **completion** | Help and shell completions | `bash\|zsh\|fish\|powershell` |
 
-Config file search order: `.wazctl.yaml` (current dir), then `~/.wazctl.yaml`, then `~/.config/wazctl.yaml`.
+Config file search order: `--config` / `WAZCTL_CONFIG`, then `.wazctl.yaml` (current dir), then `~/.wazctl.yaml`, then `~/.config/wazctl.yaml`.
 
 ## Example Workflows
 
@@ -277,25 +310,24 @@ wazctl api agents list
 See **Local environment (Docker) setup** above for prerequisites, config, and directory layout.
 
 ```bash
-wazctl localenv docker --start
+wazctl localenv docker start
 # When done:
-wazctl localenv docker --stop
+wazctl localenv docker stop
 # To remove containers and volumes:
-wazctl localenv docker --clean
+wazctl localenv docker clean
 ```
 
 ### Add a Wazuh manager user
 
 ```bash
-wazctl user add --username alice --password secret --component wazuh
-# Or short: wazctl user add -u alice -p secret -c wazuh
+printf '%s' "$NEW_PASS" | wazctl user add -u alice --password-stdin -c wazuh
 ```
 
-### Add an Indexer user with role
+### Add an Indexer user with role(s)
 
 ```bash
-wazctl user add -u bob -p secret -c indexer -r all_access
-# -r/--role is required when component is indexer
+printf '%s' "$NEW_PASS" | wazctl user add -u bob --password-stdin -c indexer -r all_access
+# -r/--role is required when component is indexer (repeatable or comma-separated)
 ```
 
 ### Scaffold and customize a rule test
@@ -316,9 +348,9 @@ This project is under active development. Here is a look at what's done and what
   * [x] **User management** (`user add` for Wazuh and Indexer)
   * [ ] **Rule Test Execution Engine** (e.g., `wazctl test rule <file.yaml>`)
   * [x] **Agent restart / upgrade** (`agents restart`, `agents upgrade`)
-  * [ ] **Agent removal** (`agents remove`)
-  * [ ] **Enhanced Output Formatting** (Tables, JSON, etc.)
-  * [ ] **Broader API Support** (Managing rules, decoders, CDB lists, etc.)
+  * [x] **Agent removal** (`agents remove`)
+  * [x] **Enhanced Output Formatting** (`-o json|yaml|table`)
+  * [x] **Broader API Support** (`rules`, `decoders`, `lists`, `logtest`, `manager`, `cluster`, `groups`, `tasks`, `rbac`, `api request`)
   * [x] **Pre-compiled Binaries** for Linux/macOS, signed with cosign.
   * [x] **CI + automated releases** (GitHub Actions, release-please, goreleaser).
   * [ ] **Nightly integration tests** against the latest Wazuh 4.x.

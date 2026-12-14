@@ -8,11 +8,11 @@ import (
 )
 
 func TestScaffoldRoundTrips(t *testing.T) {
-	buf := ScaffoldFromTempl()
+	raw := ScaffoldFromTempl()
 
 	var got v1.SchemaJson
-	if err := yaml.Unmarshal(buf.Bytes(), &got); err != nil {
-		t.Fatalf("scaffold is not valid YAML: %v\n%s", err, buf.String())
+	if err := yaml.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("scaffold is not valid YAML: %v\n%s", err, raw)
 	}
 
 	want := exampleData()
@@ -36,11 +36,11 @@ func TestScaffoldMultilineCommand(t *testing.T) {
 	d.RuleContent = "<rule id=\"1\">\n<group>x</group>\n</rule>"
 	d.Edges[0].Command.Value = "echo one\necho two"
 
-	buf := render(d)
+	raw := render(d)
 
 	var got v1.SchemaJson
-	if err := yaml.Unmarshal(buf.Bytes(), &got); err != nil {
-		t.Fatalf("invalid YAML: %v\n%s", err, buf.String())
+	if err := yaml.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("invalid YAML: %v\n%s", err, raw)
 	}
 	if got.RuleContent != d.RuleContent {
 		t.Errorf("ruleContent: got %q want %q", got.RuleContent, d.RuleContent)

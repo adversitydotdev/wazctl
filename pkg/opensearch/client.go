@@ -2,72 +2,81 @@ package opensearch
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
+	"strings"
+	"time"
 
-	"github.com/adversitydotdev/wazctl/config"
+	"github.com/adversitydotdev/wazctl/models/configurations"
 )
 
+// DefaultTimeout is applied to indexer HTTP requests when no timeout is specified.
+const DefaultTimeout = 30 * time.Second
+
+// IndexerClientConfig holds connection settings for the Wazuh OpenSearch indexer.
 type IndexerClientConfig struct {
 	Address  string
 	Username string
 	Password string
 	Client   *http.Client
-	// TODO: added in field for http debug
 }
 
-type indexerMethods interface {
-	IndexerApiRequest(payload any, uri endpoints) (*http.Request, error)
-}
+// NewClientConfig validates the indexer section of cfg and constructs an
+// IndexerClientConfig. If httpClient is nil, a default client with timeout
+// and cfg's TLS setting is created.
+func NewClientConfig(cfg *configurations.WazuhCtlConfig, timeout time.Duration, httpClient *http.Client) (*IndexerClientConfig, error) {
+	if cfg == nil {
+		return nil, fmt.Errorf("indexer config is nil")
+	}
+	ic := cfg.IndexerInstanceConfiguration
+	if strings.TrimSpace(ic.Endpoint) == "" {
+		return nil, fmt.Errorf("indexer endpoint is empty")
+	}
+	if ic.Protocol != "http" && ic.Protocol != "https" {
+		return nil, fmt.Errorf("invalid indexer protocol %q: must be http or https", ic.Protocol)
+	}
+	if strings.TrimSpace(ic.Port) == "" {
+		return nil, fmt.Errorf("indexer port is empty")
+	}
 
-func NewClientConfig() *IndexerClientConfig {
-
-	confs, err := config.New()
-	if err != nil {
-		log.Fatal(err)
+	if httpClient == nil {
+		if timeout <= 0 {
+			timeout = DefaultTimeout
+		}
+		httpClient = &http.Client{
+			Timeout: timeout,
+			Transport: &http.Transport{
+				TLSClientConfig: &tls.Config{
+					InsecureSkipVerify: ic.SkipTlsVerify,
+				},
+			},
+		}
 	}
 
 	return &IndexerClientConfig{
-		Client: &http.Client{
-			Transport: &http.Transport{
-				TLSClientConfig: &tls.Config{
-					InsecureSkipVerify: confs.IndexerInstanceConfiguration.
-						SkipTlsVerify,
-				},
-			},
-		},
-		Address: fmt.Sprintf("%s://%s:%s",
-			confs.IndexerInstanceConfiguration.Protocol,
-			confs.IndexerInstanceConfiguration.Endpoint,
-			confs.IndexerInstanceConfiguration.Port),
-		Username: confs.IndexerInstanceConfiguration.IndexerUsername,
-		Password: confs.IndexerInstanceConfiguration.IndexerPassword,
-	}
+		Client:   httpClient,
+		Address:  fmt.Sprintf("%s://%s:%s", ic.Protocol, ic.Endpoint, ic.Port),
+		Username: ic.IndexerUsername,
+		Password: ic.IndexerPassword,
+	}, nil
 }
 
-// IndexerApiRequest()
-//
-//	:uri of type string should make use of endpoints helpers
-func (c *IndexerClientConfig) IndexerApiRequest(payload any, uri string, method string) (*http.Request, error) {
-
-	Authententication := base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", c.Username, c.Password)))
-
+// NewRequest builds an authenticated JSON HTTP request against the indexer API.
+func (c *IndexerClientConfig) NewRequest(ctx context.Context, method, uri string, payload any) (*http.Request, error) {
 	jsonData, err := json.Marshal(payload)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("marshaling indexer request payload: %w", err)
 	}
 
-	request, reqErr := http.NewRequest(method, uri, bytes.NewBuffer(jsonData))
-	if reqErr != nil {
-		return nil, reqErr
+	req, err := http.NewRequestWithContext(ctx, method, uri, bytes.NewReader(jsonData))
+	if err != nil {
+		return nil, fmt.Errorf("creating indexer request: %w", err)
 	}
 
-	request.Header.Set("Authorization", fmt.Sprintf("Basic %s", Authententication))
-	request.Header.Add("Content-Type", "application/json")
-
-	return request, nil
+	req.SetBasicAuth(c.Username, c.Password)
+	req.Header.Set("Content-Type", "application/json")
+	return req, nil
 }

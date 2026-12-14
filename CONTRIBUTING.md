@@ -15,11 +15,7 @@ There are many ways to contribute, and all of them are valuable.
 
 ### ❤️ Sponsoring
 
-If you rely on this project, please consider sponsoring its development. It
-helps us dedicate more time to maintenance and new features. You can sponsor
-the project through [GitHub
-Sponsors](https://github.com/sponsors/YOUR_USERNAME). Any amount is greatly
-appreciated!
+If you rely on this project, please consider starring the repo, reporting bugs, or contributing improvements!
 
 ### 🐛 Reporting Bugs
 
@@ -54,14 +50,14 @@ If you're ready to contribute code, that's fantastic! Here’s how to get starte
 To get your local development environment up and running, follow these steps:
 
 1.  **Prerequisites**:
-    * Go (version 1.18 or later is recommended)
+    * Go (version matching `go.mod`, currently Go 1.24+)
     * Git
 
 2.  **Fork and Clone the Repository**:
     * Fork the repository on GitHub.
     * Clone your fork locally:
         ```bash
-        git clone [https://github.com/YOUR_USERNAME/wazctl.git](https://github.com/YOUR_USERNAME/wazctl.git)
+        git clone https://github.com/adversitydotdev/wazctl.git
         cd wazctl
         ```
 
@@ -110,7 +106,7 @@ To get your local development environment up and running, follow these steps:
     git push origin feature/my-amazing-feature
     ```
 
-8.  **Open a Pull Request** to the `main` branch of the original `wazctl`
+8.  **Open a Pull Request** to the `master` branch of the original `wazctl`
     repository. Provide a clear title and a detailed description of your
 changes. Link to any relevant issues.
 

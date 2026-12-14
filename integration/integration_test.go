@@ -1,20 +1,26 @@
 //go:build integration
 
-// Integration tests: run wazctl's actions against a real Wazuh manager whose
-// version matches actions.SupportedWazuhVersion (the wasabi version in go.mod).
+// Integration tests: run wazctl's actions and CLI commands against a real
+// Wazuh manager whose version matches actions.SupportedWazuhVersion (the wasabi
+// version in go.mod).
 //
 //	WAZUH_HOST=localhost WAZUH_PORT=55000 WAZUH_USER=wazuh-wui WAZUH_PASSWORD=... \
-//	  go test -tags integration ./integration/
+//	  go test -count=1 -tags integration -v ./integration/
 package integration
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/adversitydotdev/wazctl/cmd"
 	"github.com/adversitydotdev/wazctl/pkg/actions"
 )
 
@@ -25,12 +31,16 @@ func env(k, def string) string {
 	return def
 }
 
-// client writes a .wazctl.yaml into a temp dir, chdirs there (config is
-// discovered from the working directory) and builds a client the same way
-// the CLI does.
-func client(t *testing.T) *actions.WazctlClient {
+func uniqueSuffix() string {
+	return fmt.Sprintf("%d", time.Now().UnixNano()%1e9)
+}
+
+// setupConfig writes a .wazctl.yaml in a temp directory, chdirs there, and
+// returns its path so both pkg/actions and cmd.NewRootCmd talk to the live manager.
+func setupConfig(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, ".wazctl.yaml")
 	conf := fmt.Sprintf(`wazuh:
   endpoint: %s
   protocol: https
@@ -40,11 +50,16 @@ func client(t *testing.T) *actions.WazctlClient {
   wuiPassword: %q
 `, env("WAZUH_HOST", "localhost"), env("WAZUH_PORT", "55000"),
 		env("WAZUH_USER", "wazuh-wui"), env("WAZUH_PASSWORD", "MyS3cr37P450r.*-"))
-	if err := os.WriteFile(filepath.Join(dir, ".wazctl.yaml"), []byte(conf), 0o600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
+	return cfgPath
+}
 
+func client(t *testing.T) *actions.WazctlClient {
+	t.Helper()
+	setupConfig(t)
 	ctl, err := actions.WazctlClientFactory()
 	if err != nil {
 		t.Fatalf("WazctlClientFactory: %v", err)
@@ -52,65 +67,342 @@ func client(t *testing.T) *actions.WazctlClient {
 	return ctl
 }
 
+func cleanupCLI(cfgPath string, args ...string) {
+	root := cmd.NewRootCmd(nil)
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.SetArgs(append([]string{"--config", cfgPath}, args...))
+	_ = root.ExecuteContext(context.Background())
+}
+
+func runCLI(t *testing.T, cfgPath string, stdin string, args ...string) string {
+	t.Helper()
+	root := cmd.NewRootCmd(nil)
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	if stdin != "" {
+		root.SetIn(strings.NewReader(stdin))
+	}
+	fullArgs := append([]string{"--config", cfgPath}, args...)
+	root.SetArgs(fullArgs)
+	if err := root.ExecuteContext(context.Background()); err != nil {
+		t.Fatalf("wazctl %s failed: %v\nstdout:\n%s\nstderr:\n%s",
+			strings.Join(args, " "), err, out.String(), errOut.String())
+	}
+	return out.String()
+}
+
 func TestServerMatchesSupportedVersion(t *testing.T) {
 	ctl := client(t)
-	info, _, err := ctl.Client.APIInfoAPI.ApiControllersDefaultControllerDefaultInfo(ctl.Ctx).Execute()
+	info, err := ctl.GetServerInfo(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := info.GetData()
-	if w := actions.CompatibilityWarning(data.GetApiVersion()); w != "" {
+	if w := actions.CompatibilityWarning(info.GetApiVersion()); w != "" {
 		t.Fatalf("integration server must match the supported Wazuh version: %s", w)
 	}
 }
 
-func TestListAgents(t *testing.T) {
-	ctl := client(t)
-	out, err := ctl.GetAllAgentsFromWazuhManager()
-	if err != nil {
-		t.Fatal(err)
+func TestAuthAndAPIRequestEscapeHatch(t *testing.T) {
+	cfgPath := setupConfig(t)
+
+	jwt := strings.TrimSpace(runCLI(t, cfgPath, "", "test", "auth"))
+	if strings.Count(jwt, ".") != 2 {
+		t.Fatalf("expected JWT with 3 dot-separated segments, got %q", jwt)
 	}
-	var data struct {
-		AffectedItems []struct {
-			ID string `json:"id"`
-		} `json:"affected_items"`
+
+	infoOut := runCLI(t, cfgPath, "", "test", "auth", "--info")
+	if !strings.Contains(infoOut, `"authenticated": true`) {
+		t.Fatalf("unexpected test auth --info output:\n%s", infoOut)
 	}
-	if err := json.Unmarshal(out, &data); err != nil {
-		t.Fatalf("decoding agents output: %v\n%s", err, out)
+
+	rawOut := runCLI(t, cfgPath, "", "api", "request", "GET", "/mitre/techniques", "-q", "limit=2")
+	if !strings.Contains(rawOut, `"affected_items"`) {
+		t.Fatalf("unexpected api request output:\n%s", rawOut)
 	}
-	for _, a := range data.AffectedItems {
-		if a.ID == "000" {
-			return
-		}
-	}
-	t.Fatalf("manager agent 000 not listed:\n%s", out)
 }
 
-func TestCreateUser(t *testing.T) {
-	ctl := client(t)
-	username := fmt.Sprintf("wazctl-it-%d", time.Now().UnixNano()%1e9)
+func TestAgentsLifecycleAndTasks(t *testing.T) {
+	cfgPath := setupConfig(t)
 
-	if _, err := ctl.CreateNewUserInWazuhManager(&actions.CreateNewWazuhUserOptions{
-		Username: username,
-		Password: "Wazctl-IT-Passw0rd!",
-	}); err != nil {
-		t.Fatal(err)
+	// List agents (JSON + table)
+	listOut := runCLI(t, cfgPath, "", "agents", "list", "-o", "table")
+	if !strings.Contains(listOut, "000") {
+		t.Fatalf("expected manager agent 000 in table:\n%s", listOut)
 	}
 
-	// Verify and clean up through the underlying client.
-	res, _, err := ctl.Client.SecurityAPI.ApiControllersSecurityControllerGetUsers(ctl.Ctx).
-		Q("username=" + username).Execute()
-	if err != nil {
-		t.Fatal(err)
+	// Summary (JSON + table)
+	sumOut := runCLI(t, cfgPath, "", "agents", "summary", "-o", "table")
+	if !strings.Contains(sumOut, "total") || !strings.Contains(sumOut, "active") {
+		t.Fatalf("unexpected agents summary:\n%s", sumOut)
 	}
-	data := res.GetData()
-	items := data.GetAffectedItems()
-	if len(items) != 1 {
-		t.Fatalf("expected 1 user named %s, got %d", username, len(items))
+
+	// Outdated & tasks
+	_ = runCLI(t, cfgPath, "", "agents", "outdated")
+	_ = runCLI(t, cfgPath, "", "tasks", "list")
+
+	// Add -> Key -> Remove
+	agentName := "wazctl-it-agent-" + uniqueSuffix()
+	addOut := runCLI(t, cfgPath, "", "agents", "add", "-n", agentName)
+	var addResp struct {
+		Data struct {
+			ID  string `json:"id"`
+			Key string `json:"key"`
+		} `json:"data"`
 	}
-	id := fmt.Sprint(items[0].GetId())
-	if _, _, err := ctl.Client.SecurityAPI.ApiControllersSecurityControllerDeleteUsers(ctl.Ctx).
-		UserIds([]string{id}).Execute(); err != nil {
-		t.Fatalf("cleanup: deleting user %s: %v", id, err)
+	if err := json.Unmarshal([]byte(addOut), &addResp); err != nil {
+		t.Fatalf("parsing agents add output: %v\n%s", err, addOut)
 	}
+	agentID := addResp.Data.ID
+	if agentID == "" {
+		t.Fatalf("agents add returned empty ID:\n%s", addOut)
+	}
+
+	t.Cleanup(func() { cleanupCLI(cfgPath, "agents", "remove", agentID, "--purge", "--yes") })
+
+	rawKey := strings.TrimSpace(runCLI(t, cfgPath, "", "agents", "key", agentID, "--raw"))
+	if rawKey == "" || rawKey != addResp.Data.Key {
+		t.Fatalf("agents key --raw = %q, want %q", rawKey, addResp.Data.Key)
+	}
+
+	rmOut := runCLI(t, cfgPath, "", "agents", "remove", agentID, "--purge", "--yes")
+	if !strings.Contains(rmOut, agentID) {
+		t.Fatalf("expected removed agent ID %s in output:\n%s", agentID, rmOut)
+	}
+}
+
+func TestLogtest(t *testing.T) {
+	cfgPath := setupConfig(t)
+
+	sample := "Dec 13 10:00:00 host sshd[12345]: Failed password for invalid user admin from 1.2.3.4 port 22 ssh2"
+	out := runCLI(t, cfgPath, sample+"\n", "logtest", "run")
+
+	var resp struct {
+		Data struct {
+			Token  string `json:"token"`
+			Output struct {
+				Rule struct {
+					ID string `json:"id"`
+				} `json:"rule"`
+			} `json:"output"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		t.Fatalf("parsing logtest output: %v\n%s", err, out)
+	}
+	if resp.Data.Output.Rule.ID == "" {
+		t.Fatalf("expected logtest to match a rule, got:\n%s", out)
+	}
+	if resp.Data.Token != "" {
+		_ = runCLI(t, cfgPath, "", "logtest", "end", resp.Data.Token)
+	}
+}
+
+func TestRulesDecodersAndListsLifecycle(t *testing.T) {
+	cfgPath := setupConfig(t)
+	suf := uniqueSuffix()
+
+	// Rules: list -> files -> put -> get --raw -> delete
+	rulesTable := runCLI(t, cfgPath, "", "rules", "list", "--limit", "5", "-o", "table")
+	if !strings.Contains(rulesTable, "FILENAME") {
+		t.Fatalf("unexpected rules list table:\n%s", rulesTable)
+	}
+	_ = runCLI(t, cfgPath, "", "rules", "files", "--limit", "5", "-o", "table")
+
+	ruleFile := fmt.Sprintf("wazctl_it_%s.xml", suf)
+	ruleXML := `<group name="wazctl_it,">
+  <rule id="100991" level="5">
+    <decoded_as>sshd</decoded_as>
+    <description>wazctl integration test rule</description>
+  </rule>
+</group>
+`
+	t.Cleanup(func() { cleanupCLI(cfgPath, "rules", "delete", ruleFile, "--yes") })
+	_ = runCLI(t, cfgPath, ruleXML, "rules", "put", ruleFile, "-f", "-", "--overwrite")
+	gotRule := runCLI(t, cfgPath, "", "rules", "get", ruleFile, "--raw")
+	if !strings.Contains(gotRule, "100991") {
+		t.Fatalf("rules get --raw did not return uploaded rule:\n%s", gotRule)
+	}
+	_ = runCLI(t, cfgPath, "", "rules", "delete", ruleFile, "--yes")
+
+	// Decoders: list -> files -> put -> get --raw -> delete
+	decTable := runCLI(t, cfgPath, "", "decoders", "list", "--limit", "5", "-o", "table")
+	if !strings.Contains(decTable, "FILENAME") {
+		t.Fatalf("unexpected decoders list table:\n%s", decTable)
+	}
+	_ = runCLI(t, cfgPath, "", "decoders", "files", "--limit", "5", "-o", "table")
+
+	decFile := fmt.Sprintf("wazctl_it_dec_%s.xml", suf)
+	decXML := `<decoder name="wazctl_it_dec">
+  <prematch>^wazctl_it:</prematch>
+</decoder>
+`
+	t.Cleanup(func() { cleanupCLI(cfgPath, "decoders", "delete", decFile, "--yes") })
+	_ = runCLI(t, cfgPath, decXML, "decoders", "put", decFile, "-f", "-", "--overwrite")
+	gotDec := runCLI(t, cfgPath, "", "decoders", "get", decFile, "--raw")
+	if !strings.Contains(gotDec, "wazctl_it_dec") {
+		t.Fatalf("decoders get --raw did not return uploaded decoder:\n%s", gotDec)
+	}
+	_ = runCLI(t, cfgPath, "", "decoders", "delete", decFile, "--yes")
+
+	// CDB Lists: list -> files -> put -> get --raw -> delete
+	_ = runCLI(t, cfgPath, "", "lists", "list", "--limit", "5", "-o", "table")
+	_ = runCLI(t, cfgPath, "", "lists", "files", "--limit", "5")
+
+	listFile := fmt.Sprintf("wazctl_it_list_%s", suf)
+	listContent := "192.0.2.1:blocked\n192.0.2.2:blocked\n"
+	t.Cleanup(func() { cleanupCLI(cfgPath, "lists", "delete", listFile, "--yes") })
+	_ = runCLI(t, cfgPath, listContent, "lists", "put", listFile, "-f", "-", "--overwrite")
+	gotList := runCLI(t, cfgPath, "", "lists", "get", listFile, "--raw")
+	if !strings.Contains(gotList, "192.0.2.1:blocked") {
+		t.Fatalf("lists get --raw did not return uploaded list:\n%s", gotList)
+	}
+	_ = runCLI(t, cfgPath, "", "lists", "delete", listFile, "--yes")
+}
+
+func TestManagerAndClusterReadOps(t *testing.T) {
+	cfgPath := setupConfig(t)
+
+	statusTable := runCLI(t, cfgPath, "", "manager", "status", "-o", "table")
+	if !strings.Contains(statusTable, "wazuh-analysisd") {
+		t.Fatalf("unexpected manager status table:\n%s", statusTable)
+	}
+	_ = runCLI(t, cfgPath, "", "manager", "info")
+	_ = runCLI(t, cfgPath, "", "manager", "logs", "--limit", "5", "-o", "table")
+
+	rawCfg := runCLI(t, cfgPath, "", "manager", "config", "get", "--raw")
+	if !strings.Contains(rawCfg, "<ossec_config>") {
+		t.Fatalf("expected <ossec_config> in raw manager config:\n%s", rawCfg)
+	}
+
+	valOut := runCLI(t, cfgPath, "", "manager", "config", "validate")
+	if !strings.Contains(valOut, "OK") {
+		t.Fatalf("expected OK from manager config validate:\n%s", valOut)
+	}
+
+	clusterOut := runCLI(t, cfgPath, "", "cluster", "status")
+	if !strings.Contains(clusterOut, "enabled") {
+		t.Fatalf("unexpected cluster status:\n%s", clusterOut)
+	}
+}
+
+func TestGroupsLifecycle(t *testing.T) {
+	cfgPath := setupConfig(t)
+	suf := uniqueSuffix()
+	groupName := "wazctl-it-grp-" + suf
+	agentName := "wazctl-it-grp-agent-" + suf
+
+	t.Cleanup(func() { cleanupCLI(cfgPath, "groups", "delete", groupName, "--yes") })
+
+	_ = runCLI(t, cfgPath, "", "groups", "create", groupName)
+
+	grpList := runCLI(t, cfgPath, "", "groups", "list", "-o", "table")
+	if !strings.Contains(grpList, groupName) {
+		t.Fatalf("created group %s missing from groups list:\n%s", groupName, grpList)
+	}
+
+	groupXML := "<agent_config>\n  <localfile>\n    <log_format>syslog</log_format>\n    <location>/var/log/wazctl-it.log</location>\n  </localfile>\n</agent_config>\n"
+	_ = runCLI(t, cfgPath, groupXML, "groups", "config", "put", groupName, "-f", "-")
+	gotXML := runCLI(t, cfgPath, "", "groups", "config", "get", groupName, "--raw")
+	if !strings.Contains(gotXML, "/var/log/wazctl-it.log") {
+		t.Fatalf("groups config get --raw missing uploaded XML:\n%s", gotXML)
+	}
+
+	// Create temporary agent, assign to group, verify membership, unassign, clean up.
+	addOut := runCLI(t, cfgPath, "", "agents", "add", "-n", agentName)
+	var addResp struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(addOut), &addResp); err != nil {
+		t.Fatalf("parse agents add: %v\n%s", err, addOut)
+	}
+	agentID := addResp.Data.ID
+	t.Cleanup(func() { cleanupCLI(cfgPath, "agents", "remove", agentID, "--purge", "--yes") })
+
+	_ = runCLI(t, cfgPath, "", "groups", "assign", groupName, agentID)
+	grpAgents := runCLI(t, cfgPath, "", "groups", "agents", groupName, "-o", "table")
+	if !strings.Contains(grpAgents, agentID) {
+		t.Fatalf("agent %s missing from groups agents %s:\n%s", agentID, groupName, grpAgents)
+	}
+	_ = runCLI(t, cfgPath, "", "groups", "unassign", groupName, agentID)
+	_ = runCLI(t, cfgPath, "", "agents", "remove", agentID, "--purge", "--yes")
+	_ = runCLI(t, cfgPath, "", "groups", "delete", groupName, "--yes")
+}
+
+func TestUsersAndRBACLifecycle(t *testing.T) {
+	cfgPath := setupConfig(t)
+	suf := uniqueSuffix()
+	username := "wazctl-it-" + suf
+	roleName := "wazctl-it-role-" + suf
+	policyName := "wazctl-it-pol-" + suf
+
+	// whoami + list
+	whoami := runCLI(t, cfgPath, "", "user", "whoami", "--policies")
+	if !strings.Contains(whoami, "policies") {
+		t.Fatalf("unexpected user whoami:\n%s", whoami)
+	}
+	_ = runCLI(t, cfgPath, "", "user", "list", "-o", "table")
+
+	// Create user via --password-stdin
+	addOut := runCLI(t, cfgPath, "Wazctl-IT-Passw0rd!\n", "user", "add", "-u", username, "--password-stdin", "-c", "wazuh")
+	var userResp struct {
+		Data struct {
+			AffectedItems []struct {
+				ID int `json:"id"`
+			} `json:"affected_items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(addOut), &userResp); err != nil || len(userResp.Data.AffectedItems) != 1 {
+		t.Fatalf("parse user add: err=%v out=%s", err, addOut)
+	}
+	userID := fmt.Sprint(userResp.Data.AffectedItems[0].ID)
+	t.Cleanup(func() { cleanupCLI(cfgPath, "user", "delete", userID, "--yes") })
+
+	// Update password
+	_ = runCLI(t, cfgPath, "Wazctl-IT-Passw0rd2!\n", "user", "update", userID, "--password-stdin")
+
+	// Create policy
+	polOut := runCLI(t, cfgPath, "", "rbac", "policies", "create",
+		"--name", policyName, "--actions", "agent:read", "--resources", "agent:id:*", "--effect", "allow")
+	var polResp struct {
+		Data struct {
+			AffectedItems []struct {
+				ID int `json:"id"`
+			} `json:"affected_items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(polOut), &polResp); err != nil || len(polResp.Data.AffectedItems) != 1 {
+		t.Fatalf("parse policy create: err=%v out=%s", err, polOut)
+	}
+	policyID := fmt.Sprint(polResp.Data.AffectedItems[0].ID)
+	t.Cleanup(func() { cleanupCLI(cfgPath, "rbac", "policies", "delete", policyID, "--yes") })
+
+	// Create role
+	roleOut := runCLI(t, cfgPath, "", "rbac", "roles", "create", roleName)
+	var roleResp struct {
+		Data struct {
+			AffectedItems []struct {
+				ID int `json:"id"`
+			} `json:"affected_items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(roleOut), &roleResp); err != nil || len(roleResp.Data.AffectedItems) != 1 {
+		t.Fatalf("parse role create: err=%v out=%s", err, roleOut)
+	}
+	roleID := fmt.Sprint(roleResp.Data.AffectedItems[0].ID)
+	t.Cleanup(func() { cleanupCLI(cfgPath, "rbac", "roles", "delete", roleID, "--yes") })
+
+	// List roles & policies (table), wire policy -> role -> user, then unwind.
+	_ = runCLI(t, cfgPath, "", "rbac", "roles", "list", "-o", "table")
+	_ = runCLI(t, cfgPath, "", "rbac", "policies", "list", "-o", "table")
+	_ = runCLI(t, cfgPath, "", "rbac", "roles", "policy", "assign", roleID, policyID)
+	_ = runCLI(t, cfgPath, "", "user", "role", "assign", userID, roleID)
+	_ = runCLI(t, cfgPath, "", "user", "role", "remove", userID, roleID)
+	_ = runCLI(t, cfgPath, "", "rbac", "roles", "policy", "remove", roleID, policyID)
+	_ = runCLI(t, cfgPath, "", "rbac", "roles", "delete", roleID, "--yes")
+	_ = runCLI(t, cfgPath, "", "rbac", "policies", "delete", policyID, "--yes")
+	_ = runCLI(t, cfgPath, "", "user", "delete", userID, "--yes")
 }
