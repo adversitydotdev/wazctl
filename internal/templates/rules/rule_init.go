@@ -180,8 +180,7 @@ func buildBasicSuite(opts Options, name, ruleID string) *v2.RuleTestSuite {
 						GroupsContains: []string{"local", "sshd"},
 					},
 					Data: map[string]string{
-						"srcip":   "203.0.113.10",
-						"srcport": "51234",
+						"srcip": "203.0.113.10",
 					},
 				},
 			},

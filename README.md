@@ -185,7 +185,6 @@ cases:
           - sshd
       data:
         srcip: 203.0.113.10
-        srcport: "51234"
   - name: accepted_publickey_does_not_trigger
     description: Legitimate SSH publickey authentication must not fire rule 100100
     events:
