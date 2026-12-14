@@ -162,7 +162,7 @@ rules:
       <group name="local,sshd,">
         <rule id="100100" level="5">
           <if_sid>5710</if_sid>
-          <description>Custom alert: SSH login attempt for invalid user $(dstuser) from $(srcip)</description>
+          <description>Custom alert: SSH login attempt for invalid user from $(srcip)</description>
         </rule>
       </group>
 defaults:
@@ -184,8 +184,8 @@ cases:
           - local
           - sshd
       data:
-        dstuser: admin
         srcip: 203.0.113.10
+        srcport: "51234"
   - name: accepted_publickey_does_not_trigger
     description: Legitimate SSH publickey authentication must not fire rule 100100
     events:

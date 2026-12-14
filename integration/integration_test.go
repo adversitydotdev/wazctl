@@ -411,14 +411,16 @@ func TestRuleTestSuiteWorkflow(t *testing.T) {
 	cfgPath := setupConfig(t)
 	suf := uniqueSuffix()
 
-	// 1. Scaffold basic + correlation + json suites into a temp directory
+	// 1. Scaffold all 4 templates (basic, correlation, json, windows) into a temp directory
 	basicName := "wazctl_it_basic_" + suf
 	corrName := "wazctl_it_corr_" + suf
 	jsonName := "wazctl_it_json_" + suf
+	winName := "wazctl_it_win_" + suf
 
 	_ = runCLI(t, cfgPath, "", "init", "rule", basicName, "--dir", "rule_tests", "--template", "basic", "--rule-id", "100992")
 	_ = runCLI(t, cfgPath, "", "init", "rule", corrName, "--dir", "rule_tests", "--template", "correlation", "--rule-id", "100994")
 	_ = runCLI(t, cfgPath, "", "init", "rule", jsonName, "--dir", "rule_tests", "--template", "json", "--rule-id", "100996")
+	_ = runCLI(t, cfgPath, "", "init", "rule", winName, "--dir", "rule_tests", "--template", "windows", "--rule-id", "100998")
 
 	// 2. Validate offline
 	valOut := runCLI(t, cfgPath, "", "test", "validate", "rule_tests", "-o", "table")

@@ -142,7 +142,7 @@ func buildBasicSuite(opts Options, name, ruleID string) *v2.RuleTestSuite {
 	xmlContent := fmt.Sprintf(`<group name="local,sshd,">
   <rule id="%s" level="%d">
     <if_sid>5710</if_sid>
-    <description>Custom alert: SSH login attempt for invalid user $(dstuser) from $(srcip)</description>
+    <description>Custom alert: SSH login attempt for invalid user from $(srcip)</description>
   </rule>
 </group>
 `, ruleID, level)
@@ -181,7 +181,7 @@ func buildBasicSuite(opts Options, name, ruleID string) *v2.RuleTestSuite {
 					},
 					Data: map[string]string{
 						"srcip":   "203.0.113.10",
-						"dstuser": "admin",
+						"srcport": "51234",
 					},
 				},
 			},
@@ -306,8 +306,8 @@ func buildJSONSuite(opts Options, name, ruleID string) *v2.RuleTestSuite {
   <rule id="%s" level="%d">
     <decoded_as>json</decoded_as>
     <field name="app">^auth-gateway$</field>
-    <field name="action">^blocked$</field>
-    <description>Auth gateway blocked request from $(srcip) for user $(user)</description>
+    <field name="decision">^blocked$</field>
+    <description>Auth gateway blocked request from $(srcip) for user $(username)</description>
   </rule>
 </group>
 `, ruleID, level)
@@ -329,10 +329,10 @@ func buildJSONSuite(opts Options, name, ruleID string) *v2.RuleTestSuite {
 		},
 		Cases: []v2.TestCase{
 			{
-				Name:        "blocked_action_triggers_alert",
+				Name:        "blocked_decision_triggers_alert",
 				Description: "Blocked auth-gateway JSON event triggers rule " + ruleID,
 				Events: []v2.EventInput{
-					{Event: `{"app":"auth-gateway","action":"blocked","srcip":"198.51.100.7","user":"alice"}`},
+					{Event: `{"app":"auth-gateway","decision":"blocked","srcip":"198.51.100.7","username":"alice"}`},
 				},
 				Expect: v2.Expectations{
 					Alert: ptrBool(true),
@@ -345,17 +345,17 @@ func buildJSONSuite(opts Options, name, ruleID string) *v2.RuleTestSuite {
 						GroupsContains: []string{"local", "custom_json"},
 					},
 					Data: map[string]string{
-						"action": "blocked",
-						"srcip":  "198.51.100.7",
-						"user":   "alice",
+						"decision": "blocked",
+						"srcip":    "198.51.100.7",
+						"username": "alice",
 					},
 				},
 			},
 			{
-				Name:        "allowed_action_does_not_trigger",
+				Name:        "allowed_decision_does_not_trigger",
 				Description: "Allowed auth-gateway JSON event does not fire rule " + ruleID,
 				Events: []v2.EventInput{
-					{Event: `{"app":"auth-gateway","action":"allowed","srcip":"198.51.100.7","user":"alice"}`},
+					{Event: `{"app":"auth-gateway","decision":"allowed","srcip":"198.51.100.7","username":"alice"}`},
 				},
 				Expect: v2.Expectations{
 					Rule: &v2.RuleExpect{

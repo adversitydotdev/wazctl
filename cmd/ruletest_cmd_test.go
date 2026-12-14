@@ -171,7 +171,7 @@ func TestValidateAndRunRuleCLI(t *testing.T) {
 						"output": {
 							"decoder": {"name": "sshd"},
 							"rule": {"id": "100100", "level": 5, "groups": ["local", "sshd"], "description": "Custom alert"},
-							"data": {"srcip": "203.0.113.10", "dstuser": "admin"}
+							"data": {"srcip": "203.0.113.10", "srcport": "51234"}
 						}
 					},
 					"error": 0

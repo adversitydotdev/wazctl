@@ -18,10 +18,9 @@ import (
 )
 
 type fakeLogtest struct {
-	runFn   func(ctx context.Context, opts actions.LogtestOptions) (*wasabi.ApiResponse, error)
-	calls   []actions.LogtestOptions
-	ended   []string
-	nextTok int
+	runFn func(ctx context.Context, opts actions.LogtestOptions) (*wasabi.ApiResponse, error)
+	calls []actions.LogtestOptions
+	ended []string
 }
 
 func (f *fakeLogtest) RunLogtest(ctx context.Context, opts actions.LogtestOptions) (*wasabi.ApiResponse, error) {
