@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/adversitydotdev/wazctl/compare/v0.9.0...v0.10.0) (2026-12-14)
+
+
+### Features
+
+* upgrade to wasabi v4.14.1 and support Wazuh 4.12.0-4.14.1 range ([#13](https://github.com/adversitydotdev/wazctl/issues/13)) ([4af7db8](https://github.com/adversitydotdev/wazctl/commit/4af7db8be03fe320b6cf9ed6198f7337ce4dadf4))
+
 ## [0.9.0](https://github.com/adversitydotdev/wazctl/compare/v0.8.0...v0.9.0) (2026-12-14)
 
 
