@@ -129,7 +129,7 @@ func NewRootCmd(app *App) *cobra.Command {
 	pf.BoolVar(&app.SkipVersionCheck, "skip-version-check", false, "skip checking Wazuh server version compatibility")
 
 	rootCmd.AddCommand(
-		newInitCmd(),
+		newInitCmd(app),
 		newAgentsCmd(app),
 		newGroupsCmd(app),
 		newRulesCmd(app),
@@ -150,7 +150,7 @@ func NewRootCmd(app *App) *cobra.Command {
 	// Constructed as distinct commands so each has its own parent pointer.
 	legacyConfig := newInitConfigCmd()
 	legacyConfig.Deprecated = "use 'wazctl init config' instead"
-	legacyRule := newInitRuleCmd()
+	legacyRule := newInitRuleCmd(app)
 	legacyRule.Deprecated = "use 'wazctl init rule' instead"
 	rootCmd.AddCommand(legacyConfig, legacyRule)
 

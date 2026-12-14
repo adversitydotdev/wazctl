@@ -5,25 +5,44 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
 )
 
-// writeFileSafe writes content to path with perm. Unless force is true, it
-// refuses to overwrite an existing file.
+// writeFileSafe writes content to path with perm, creating parent directories
+// if needed. Unless force is true, it atomically refuses to overwrite an
+// existing file.
 func writeFileSafe(path string, content []byte, perm os.FileMode, force bool) error {
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			return fmt.Errorf("creating directory %s: %w", dir, err)
+		}
+	}
 	if !force {
-		_, err := os.Stat(path)
-		if err == nil {
-			return fmt.Errorf("%s already exists (pass --force to overwrite)", path)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if err != nil {
+			if errors.Is(err, os.ErrExist) {
+				return fmt.Errorf("%s already exists (pass --force to overwrite)", path)
+			}
+			return fmt.Errorf("creating %s: %w", path, err)
 		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("checking %s: %w", path, err)
+		_, writeErr := f.Write(content)
+		closeErr := f.Close()
+		if writeErr != nil {
+			return fmt.Errorf("writing %s: %w", path, writeErr)
 		}
+		if closeErr != nil {
+			return fmt.Errorf("closing %s: %w", path, closeErr)
+		}
+		return nil
 	}
 	if err := os.WriteFile(path, content, perm); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
+	}
+	if err := os.Chmod(path, perm); err != nil {
+		return fmt.Errorf("setting permissions on %s: %w", path, err)
 	}
 	return nil
 }
