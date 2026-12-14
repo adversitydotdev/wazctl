@@ -7,6 +7,7 @@
 
 [![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go&logoColor=white)](https://golang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Docs](https://img.shields.io/badge/Docs-MkDocs%20Material-526CFE?logo=materialformkdocs&logoColor=white)](docs/index.md)
 [![Contributing](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 `wazctl` is a powerful, intuitive command-line interface (CLI) designed to streamline your interactions with the Wazuh Security Platform. Whether you're managing agents, testing new rules, or automating security tasks, `wazctl` is the tool you need to get the job done efficiently.
@@ -17,6 +18,21 @@ wazctl is built using [wasabi](https://github.com/adversitydotdev/wasabi), our W
   <img src="assets/demo-overview.gif" alt="wazctl overview demo — version, auth info, fleet summary, and manager status" width="880" />
 </p>
 
+
+## Documentation
+
+Full documentation (built with MkDocs Material) lives in [`docs/`](docs/index.md) and is published to [GitHub Pages](https://adversitydotdev.github.io/wazctl/):
+
+- **Getting Started:** [Installation](docs/getting-started/installation.md) · [Quickstart](docs/getting-started/quickstart.md) · [Configuration](docs/getting-started/configuration.md) · [Wazuh Compatibility](docs/getting-started/wazuh-compatibility.md) · [Local Docker Environment](docs/getting-started/local-environment.md)
+- **CLI Guides:** [Output & Queries](docs/guides/output-and-queries.md) · [Agents](docs/guides/agents.md) · [Groups & `agent.conf`](docs/guides/groups.md) · [Rules, Decoders & CDB Lists](docs/guides/rulesets.md) · [Logtest](docs/guides/logtest.md) · [Manager, Cluster & Tasks](docs/guides/manager-and-cluster.md) · [Users & RBAC](docs/guides/users-and-rbac.md) · [Direct API Requests](docs/guides/raw-api.md)
+- **Rule Testing (v2):** [Overview](docs/rule-testing/overview.md) · [Scaffolding & Templates](docs/rule-testing/scaffolding.md) · [Schema v2 Reference](docs/rule-testing/schema-v2.md) · [Running & CI/CD](docs/rule-testing/running-and-ci.md)
+- **Reference & Contributing:** [CLI Reference](docs/reference/cli-reference.md) · [Troubleshooting](docs/reference/troubleshooting.md) · [Architecture](docs/contributing/architecture.md) · [Development & Releases](docs/contributing/development.md)
+
+Preview the docs site locally with:
+
+```bash
+uvx --with mkdocs-material mkdocs serve
+```
 
 ## Intended Functionality
 

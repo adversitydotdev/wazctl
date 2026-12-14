@@ -1,0 +1,117 @@
+site_name: wazctl
+site_description: Command-line companion for the Wazuh Security Platform — agent management, rulesets, logtest, RBAC, and deterministic v2 rule testing.
+site_url: https://adversitydotdev.github.io/wazctl/
+repo_name: adversitydotdev/wazctl
+repo_url: https://github.com/adversitydotdev/wazctl
+edit_uri: edit/master/docs/
+copyright: Copyright &copy; 2025-2026 adversitydotdev
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to system preference
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - content.action.edit
+    - content.action.view
+  icon:
+    repo: fontawesome/brands/github
+
+plugins:
+  - search
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.smartsymbols
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/adversitydotdev/wazctl
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Installation: getting-started/installation.md
+      - Quickstart: getting-started/quickstart.md
+      - Configuration: getting-started/configuration.md
+      - Wazuh Compatibility: getting-started/wazuh-compatibility.md
+      - Local Docker Environment: getting-started/local-environment.md
+  - CLI Guides:
+      - Output Formats & Queries: guides/output-and-queries.md
+      - Agents: guides/agents.md
+      - Groups & agent.conf: guides/groups.md
+      - Rules, Decoders & CDB Lists: guides/rulesets.md
+      - Logtest: guides/logtest.md
+      - Manager, Cluster & Tasks: guides/manager-and-cluster.md
+      - Users & RBAC: guides/users-and-rbac.md
+      - Direct API Requests: guides/raw-api.md
+  - Rule Testing:
+      - Overview: rule-testing/overview.md
+      - Scaffolding & Templates: rule-testing/scaffolding.md
+      - Schema v2 Reference: rule-testing/schema-v2.md
+      - Running & CI/CD Integration: rule-testing/running-and-ci.md
+  - Reference:
+      - CLI Reference: reference/cli-reference.md
+      - Troubleshooting: reference/troubleshooting.md
+  - Contributing:
+      - Architecture: contributing/architecture.md
+      - Development & Releases: contributing/development.md
