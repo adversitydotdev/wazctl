@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	wasabi "github.com/adversitydotdev/wasabi/v4"
+	wasabi "github.com/adversitydotdev/wasabi/v5"
 	"github.com/adversitydotdev/wazctl/config"
 )
 
 // DefaultRepoVersion is used when no config file exists or local.repoVersion is not set.
-// It tracks the Wazuh version wazctl is built for (from wasabi).
+// It tracks the latest Wazuh version wazctl targets (from wasabi/v5).
 const DefaultRepoVersion = "v" + wasabi.WazuhAPIVersion
 
 // ManagerOptions customizes local Wazuh Docker lifecycle management.
@@ -67,7 +67,7 @@ type WazuhDockerManager struct {
 // NewWazuhDockerManager initializes a WazuhDockerManager.
 // Config is optional: if no .wazctl.yaml exists, defaults are used.
 func NewWazuhDockerManager(opts ManagerOptions) (*WazuhDockerManager, error) {
-	repoVersion := strings.TrimSpace(opts.RepoVersion)
+	repoVersion := normalizeRepoVersion(opts.RepoVersion)
 	if repoVersion == "" {
 		repoVersion = DefaultRepoVersion
 		conf, err := config.LoadOptionalFrom(opts.ConfigPath)
@@ -75,7 +75,7 @@ func NewWazuhDockerManager(opts ManagerOptions) (*WazuhDockerManager, error) {
 			return nil, fmt.Errorf("loading config: %w", err)
 		}
 		if conf != nil && strings.TrimSpace(conf.RepoVersion) != "" {
-			repoVersion = strings.TrimSpace(conf.RepoVersion)
+			repoVersion = normalizeRepoVersion(conf.RepoVersion)
 		}
 	}
 
@@ -101,7 +101,7 @@ func NewWazuhDockerManager(opts ManagerOptions) (*WazuhDockerManager, error) {
 		SingleNodeDir:    filepath.Join(workDir, "single-node"),
 		Out:              out,
 		ErrOut:           errOut,
-		DashboardTimeout: 2 * time.Minute,
+		DashboardTimeout: 3 * time.Minute,
 		PollInterval:     5 * time.Second,
 		runner:           execRunner{},
 	}, nil
@@ -163,7 +163,7 @@ func (m *WazuhDockerManager) generateCertificates(ctx context.Context) error {
 	return nil
 }
 
-// Start deploys the Wazuh stack using Docker Compose.
+// Start deploys the Wazuh stack using Docker Compose (supporting both 4.x and 5.x).
 func (m *WazuhDockerManager) Start(ctx context.Context, waitForDashboard bool) error {
 	if err := m.ensurePrerequisites(ctx); err != nil {
 		return err
@@ -171,8 +171,37 @@ func (m *WazuhDockerManager) Start(ctx context.Context, waitForDashboard bool) e
 	if err := m.cloneRepository(ctx); err != nil {
 		return err
 	}
-	if err := m.generateCertificates(ctx); err != nil {
-		return err
+
+	isV5 := m.isV5Deployment()
+	var creds v5Credentials
+	if isV5 {
+		generated, err := generateV5Certificates(m.SingleNodeDir)
+		if err != nil {
+			return fmt.Errorf("failed to generate Wazuh 5.x certificates: %w", err)
+		}
+		if generated {
+			fmt.Fprintln(m.Out, "Generated Wazuh 5.x SSL certificates.")
+			if err := m.fixV5CertPermissions(ctx); err != nil {
+				return err
+			}
+		} else {
+			fmt.Fprintln(m.Out, "Certificates already generated.")
+		}
+
+		var createdCreds bool
+		creds, createdCreds, err = ensureV5Credentials(m.SingleNodeDir)
+		if err != nil {
+			return fmt.Errorf("failed to prepare Wazuh 5.x credentials: %w", err)
+		}
+		if createdCreds {
+			fmt.Fprintln(m.Out, "Generated Wazuh 5.x deployment credentials in single-node/config/credentials/.")
+		} else {
+			fmt.Fprintln(m.Out, "Using existing Wazuh 5.x deployment credentials.")
+		}
+	} else {
+		if err := m.generateCertificates(ctx); err != nil {
+			return err
+		}
 	}
 
 	fmt.Fprintln(m.Out, "Starting Wazuh Docker stack...")
@@ -189,8 +218,17 @@ func (m *WazuhDockerManager) Start(ctx context.Context, waitForDashboard bool) e
 
 	fmt.Fprintln(m.Out, "Wazuh stack started successfully.")
 	fmt.Fprintln(m.Out, "Access the Wazuh dashboard at: https://localhost")
-	fmt.Fprintln(m.Out, "  Username: admin")
-	fmt.Fprintln(m.Out, "  Password: SecretPassword")
+	if isV5 {
+		fmt.Fprintln(m.Out, "  Dashboard Username: admin")
+		fmt.Fprintf(m.Out, "  Dashboard Password: %s\n", creds.IndexerAdminPassword)
+		fmt.Fprintln(m.Out, "Wazuh Server API: https://localhost:55000")
+		fmt.Fprintln(m.Out, "  API Username: wazuh")
+		fmt.Fprintf(m.Out, "  API Password: %s\n", creds.ManagerAPIPassword)
+		fmt.Fprintf(m.Out, "Credentials saved under: %s\n", filepath.Join(m.SingleNodeDir, "config", "credentials"))
+	} else {
+		fmt.Fprintln(m.Out, "  Username: admin")
+		fmt.Fprintln(m.Out, "  Password: SecretPassword")
+	}
 	return nil
 }
 
@@ -198,7 +236,7 @@ func (m *WazuhDockerManager) Start(ctx context.Context, waitForDashboard bool) e
 func (m *WazuhDockerManager) waitForDashboard(ctx context.Context) error {
 	timeout := m.DashboardTimeout
 	if timeout <= 0 {
-		timeout = 2 * time.Minute
+		timeout = 3 * time.Minute
 	}
 	poll := m.PollInterval
 	if poll <= 0 {
@@ -210,8 +248,16 @@ func (m *WazuhDockerManager) waitForDashboard(ctx context.Context) error {
 
 	for {
 		output, err := m.runner.CombinedOutput(ctx, m.SingleNodeDir, "docker", "compose", "logs", "wazuh.dashboard")
-		if err == nil && strings.Contains(string(output), "http server running at https://0.0.0.0:5601") {
-			return nil
+		if err == nil {
+			logs := string(output)
+			if strings.Contains(logs, "http server running at https://") || strings.Contains(logs, "Server running at https://") {
+				return nil
+			}
+		}
+		if healthOut, hErr := m.runner.CombinedOutput(ctx, m.SingleNodeDir, "docker", "compose", "ps", "--format", "{{.Health}}", "wazuh.dashboard"); hErr == nil {
+			if strings.EqualFold(strings.TrimSpace(string(healthOut)), "healthy") {
+				return nil
+			}
 		}
 
 		wait := time.NewTimer(poll)

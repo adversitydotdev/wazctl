@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"text/template"
 
-	wasabi "github.com/adversitydotdev/wasabi/v4"
+	wasabi "github.com/adversitydotdev/wasabi/v5"
 	"github.com/adversitydotdev/wazctl/models/configurations"
 )
 
