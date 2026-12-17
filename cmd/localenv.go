@@ -74,7 +74,7 @@ func newDockerStartCmd(app *App) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "start",
-		Short: "Clone wazuh-docker (if needed), generate certs, and start the local stack",
+		Short: "Clone wazuh-docker (if needed), generate certs/credentials, and start the local stack",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			mgr, err := app.NewDockerManager(docker.ManagerOptions{
 				ConfigPath:  app.ConfigPath,
@@ -89,7 +89,7 @@ func newDockerStartCmd(app *App) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&repoVersion, "version", "", "wazuh-docker git tag to clone (e.g. v4.12.0)")
+	cmd.Flags().StringVar(&repoVersion, "version", "", "wazuh-docker git tag to clone (e.g. v5.0.0, v4.14.3; default: "+docker.DefaultRepoVersion+")")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "do not wait for the Wazuh dashboard to become ready")
 	return cmd
 }
