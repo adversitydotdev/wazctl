@@ -714,30 +714,43 @@ func newAgentsTokensCreateCmd(app *App) *cobra.Command {
 
 func newAgentsTokensRevokeCmd(app *App) *cobra.Command {
 	var (
-		all    bool
-		status string
-		yes    bool
+		tokenID string
+		all     bool
+		status  string
+		yes     bool
 	)
 
 	cmd := &cobra.Command{
 		Use:     "revoke [token-id]",
 		Aliases: []string{"delete", "rm"},
 		Short:   "Revoke an agent enrollment token by ID, or all tokens with --all (Wazuh 5.x)",
+		Long: `Revoke a Wazuh 5.x enrollment token by ID, or bulk-revoke tokens with --all.
+
+Because Wazuh enrollment token IDs are base64url strings, they may begin with
+'-'. Pass --id <token-id> or separate positional arguments with '--' (for
+example: wazctl agents tokens revoke -- -abc123...) to avoid flag parsing.`,
 		Args: func(cmd *cobra.Command, args []string) error {
+			hasID := strings.TrimSpace(tokenID) != ""
 			switch {
-			case all && len(args) > 0:
+			case all && (len(args) > 0 || hasID):
 				return fmt.Errorf("pass a token ID or --all, not both")
-			case !all && len(args) != 1:
-				return fmt.Errorf("pass a single token ID, or --all to revoke matching tokens")
+			case hasID && len(args) > 0:
+				return fmt.Errorf("pass either --id or a positional token ID, not both")
+			case !all && !hasID && len(args) != 1:
+				return fmt.Errorf("pass a single token ID (or --id), or --all to revoke matching tokens")
 			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			id := strings.TrimSpace(tokenID)
+			if id == "" && len(args) == 1 {
+				id = args[0]
+			}
 			prompt := ""
 			if all {
 				prompt = "Revoke ALL matching enrollment tokens?"
 			} else {
-				prompt = fmt.Sprintf("Revoke enrollment token %s?", args[0])
+				prompt = fmt.Sprintf("Revoke enrollment token %s?", id)
 			}
 			ok, err := confirmAction(cmd, prompt, yes)
 			if err != nil {
@@ -758,7 +771,7 @@ func newAgentsTokensRevokeCmd(app *App) *cobra.Command {
 				}
 				return app.print(cmd, resp, nil)
 			}
-			resp, err := client.RevokeEnrollmentToken(cmd.Context(), args[0])
+			resp, err := client.RevokeEnrollmentToken(cmd.Context(), id)
 			if err != nil {
 				return err
 			}
@@ -766,6 +779,7 @@ func newAgentsTokensRevokeCmd(app *App) *cobra.Command {
 		},
 	}
 
+	cmd.Flags().StringVar(&tokenID, "id", "", "enrollment token ID to revoke (safe for IDs starting with '-')")
 	cmd.Flags().BoolVar(&all, "all", false, "revoke all tokens matching --status")
 	cmd.Flags().StringVar(&status, "status", "", "filter bulk revocation by token status (e.g. active, expired, revoked)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip confirmation prompt")

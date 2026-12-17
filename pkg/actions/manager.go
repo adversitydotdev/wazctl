@@ -32,24 +32,64 @@ func (ctl *WazctlClient) GetManagerStatus(ctx context.Context) (map[string]strin
 
 	var envelope struct {
 		Data struct {
-			AffectedItems []map[string]string `json:"affected_items"`
+			AffectedItems []map[string]any `json:"affected_items"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("parsing manager status: %w", err)
 	}
 	if len(envelope.Data.AffectedItems) > 0 {
-		return envelope.Data.AffectedItems[0], nil
+		return flattenDaemonStatus(envelope.Data.AffectedItems[0]), nil
 	}
 
 	// Fallback if a server/test returns a flat map under data directly.
 	var flat struct {
-		Data map[string]string `json:"data"`
+		Data map[string]any `json:"data"`
 	}
 	if err := json.Unmarshal(body, &flat); err == nil && len(flat.Data) > 0 {
-		return flat.Data, nil
+		return flattenDaemonStatus(flat.Data), nil
 	}
 	return map[string]string{}, nil
+}
+
+// flattenDaemonStatus normalizes both Wazuh 4.x string statuses ("running")
+// and Wazuh 5.x structured readiness objects ({"running": true, "ready": true})
+// into human-readable status strings.
+func flattenDaemonStatus(raw map[string]any) map[string]string {
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		switch val := v.(type) {
+		case string:
+			out[k] = val
+		case bool:
+			if val {
+				out[k] = "true"
+			} else {
+				out[k] = "false"
+			}
+		case map[string]any:
+			running, hasRun := val["running"].(bool)
+			ready, hasReady := val["ready"].(bool)
+			reason, _ := val["reason"].(string)
+			switch {
+			case hasRun && !running:
+				out[k] = "stopped"
+			case hasRun && running && hasReady && ready:
+				out[k] = "running (ready)"
+			case hasRun && running && reason != "":
+				out[k] = "running (" + reason + ")"
+			case hasRun && running && hasReady && !ready:
+				out[k] = "running (not ready)"
+			case hasRun && running:
+				out[k] = "running"
+			default:
+				if b, err := json.Marshal(val); err == nil {
+					out[k] = string(b)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // GetManagerInfo returns basic Wazuh manager metadata (version, path, type, etc.).

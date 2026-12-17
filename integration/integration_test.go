@@ -206,13 +206,13 @@ func TestAgentsLifecycleAndTasks(t *testing.T) {
 		if err := json.Unmarshal([]byte(createOut), &tokResp); err != nil || tokResp.Data.ID == "" || tokResp.Data.Token == "" {
 			t.Fatalf("parse enrollment token create: err=%v out=%s", err, createOut)
 		}
-		t.Cleanup(func() { cleanupCLI(cfgPath, "agents", "tokens", "revoke", tokResp.Data.ID, "--yes") })
+		t.Cleanup(func() { cleanupCLI(cfgPath, "agents", "tokens", "revoke", "--id", tokResp.Data.ID, "--yes") })
 
 		tokList := runCLI(t, cfgPath, "", "agents", "tokens", "list", "-o", "table")
 		if !strings.Contains(tokList, tokResp.Data.ID) {
 			t.Fatalf("created enrollment token %s missing from list:\n%s", tokResp.Data.ID, tokList)
 		}
-		_ = runCLI(t, cfgPath, "", "agents", "tokens", "revoke", tokResp.Data.ID, "--yes")
+		_ = runCLI(t, cfgPath, "", "agents", "tokens", "revoke", "--id", tokResp.Data.ID, "--yes")
 	} else {
 		_ = runCLI(t, cfgPath, "", "tasks", "list")
 	}

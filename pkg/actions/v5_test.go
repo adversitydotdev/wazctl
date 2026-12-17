@@ -55,7 +55,7 @@ func TestV5ManagerMapsToCluster(t *testing.T) {
 		case r.Method == http.MethodGet && r.URL.Path == "/cluster/local/info":
 			return jsonResponse(http.StatusOK, `{"data":{"affected_items":[{"node":"master-node","cluster":"wazuh","type":"master"}],"total_affected_items":1,"total_failed_items":0,"failed_items":[]},"error":0}`), nil
 		case r.Method == http.MethodGet && r.URL.Path == "/cluster/master-node/status":
-			return jsonResponse(http.StatusOK, `{"data":{"affected_items":[{"wazuh-manager-analysisd":"running","wazuh-manager-remoted":"running"}],"total_affected_items":1,"total_failed_items":0,"failed_items":[]},"error":0}`), nil
+			return jsonResponse(http.StatusOK, `{"data":{"affected_items":[{"ready":false,"wazuh-manager-analysisd":{"running":true,"ready":true},"wazuh-manager-remoted":{"running":true,"ready":false,"reason":"admin socket unreachable"},"wazuh-manager-db":{"running":false,"ready":false}}],"total_affected_items":1,"total_failed_items":0,"failed_items":[]},"error":0}`), nil
 		case r.Method == http.MethodGet && r.URL.Path == "/cluster/master-node/info":
 			return jsonResponse(http.StatusOK, `{"data":{"affected_items":[{"version":"v5.0.0","type":"manager"}],"total_affected_items":1,"total_failed_items":0,"failed_items":[]},"error":0}`), nil
 		case r.Method == http.MethodGet && r.URL.Path == "/cluster/master-node/logs":
@@ -76,7 +76,10 @@ func TestV5ManagerMapsToCluster(t *testing.T) {
 
 	ctx := context.Background()
 	status, err := ctl.GetManagerStatus(ctx)
-	if err != nil || status["wazuh-manager-analysisd"] != "running" {
+	if err != nil || status["wazuh-manager-analysisd"] != "running (ready)" ||
+		status["wazuh-manager-remoted"] != "running (admin socket unreachable)" ||
+		status["wazuh-manager-db"] != "stopped" ||
+		status["ready"] != "false" {
 		t.Fatalf("GetManagerStatus = %v, %v", status, err)
 	}
 	if _, err := ctl.GetManagerInfo(ctx); err != nil {

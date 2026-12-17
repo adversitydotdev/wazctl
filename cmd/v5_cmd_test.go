@@ -29,6 +29,8 @@ func TestV5NewCLICommands(t *testing.T) {
 			return fakeJSONResp(http.StatusOK, `{"data":{"token":"minted-secret-token","id":"AAECAwQFBgcICQoLDA0ODw","address":"wazuh.example.com","expires":"2026-12-31T00:00:00Z"},"error":0}`), nil
 		case r.Method == http.MethodDelete && r.URL.Path == "/agents/enrollment-tokens/AAECAwQFBgcICQoLDA0ODw":
 			return fakeJSONResp(http.StatusOK, `{"data":{"affected_items":["AAECAwQFBgcICQoLDA0ODw"],"total_affected_items":1,"total_failed_items":0,"failed_items":[]},"error":0}`), nil
+		case r.Method == http.MethodDelete && r.URL.Path == "/agents/enrollment-tokens/-WSGuZCfZiIdv9WIcdmOSA":
+			return fakeJSONResp(http.StatusOK, `{"data":{"affected_items":["-WSGuZCfZiIdv9WIcdmOSA"],"total_affected_items":1,"total_failed_items":0,"failed_items":[]},"error":0}`), nil
 		case r.Method == http.MethodPut && r.URL.Path == "/agents/001/reload":
 			return fakeJSONResp(http.StatusOK, `{"data":{"affected_items":["001"]},"error":0}`), nil
 		case r.Method == http.MethodPut && r.URL.Path == "/agents/scan/vulnerability":
@@ -63,6 +65,9 @@ func TestV5NewCLICommands(t *testing.T) {
 
 	if _, err := run("agents", "tokens", "revoke", "AAECAwQFBgcICQoLDA0ODw", "--yes"); err != nil {
 		t.Fatalf("agents tokens revoke: %v", err)
+	}
+	if _, err := run("agents", "tokens", "revoke", "--id", "-WSGuZCfZiIdv9WIcdmOSA", "--yes"); err != nil {
+		t.Fatalf("agents tokens revoke --id with leading dash: %v", err)
 	}
 	if _, err := run("agents", "reload", "001"); err != nil {
 		t.Fatalf("agents reload: %v", err)
