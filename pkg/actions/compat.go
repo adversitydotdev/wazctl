@@ -5,57 +5,97 @@ import (
 	"strconv"
 	"strings"
 
-	api "github.com/adversitydotdev/wasabi/v4"
+	apiv4 "github.com/adversitydotdev/wasabi/v4"
+	apiv5 "github.com/adversitydotdev/wasabi/v5"
 )
+
+// MinSupportedWazuhV4Version is the oldest Wazuh 4.x server release verified
+// against this wazctl build in CI.
+const MinSupportedWazuhV4Version = "4.12.0"
+
+// MaxSupportedWazuhV4Version is the newest Wazuh 4.x server release this wazctl
+// build targets (the version wasabi/v4 was generated from).
+const MaxSupportedWazuhV4Version = apiv4.WazuhAPIVersion
+
+// MinSupportedWazuhV5Version is the oldest Wazuh 5.x server release verified
+// against this wazctl build in CI.
+const MinSupportedWazuhV5Version = "5.0.0"
+
+// MaxSupportedWazuhV5Version is the newest Wazuh 5.x server release this wazctl
+// build targets (the version wasabi/v5 was generated from).
+const MaxSupportedWazuhV5Version = apiv5.WazuhAPIVersion
 
 // MinSupportedWazuhVersion is the oldest Wazuh server release verified against
 // this wazctl build in CI.
-const MinSupportedWazuhVersion = "4.12.0"
+const MinSupportedWazuhVersion = MinSupportedWazuhV4Version
 
 // MaxSupportedWazuhVersion is the newest Wazuh server release this wazctl build
-// targets: the version wasabi (the generated API client) was generated from and
-// integration-tested against.
-const MaxSupportedWazuhVersion = api.WazuhAPIVersion
+// targets across all supported majors.
+const MaxSupportedWazuhVersion = MaxSupportedWazuhV5Version
 
 // SupportedWazuhVersion is the default Wazuh release targeted by this build
-// (used as the default for agent deployment commands and localenv).
-const SupportedWazuhVersion = MaxSupportedWazuhVersion
+// (used as the default fallback for offline agent deployment commands).
+const SupportedWazuhVersion = MaxSupportedWazuhV5Version
+
+func formatRange(minV, maxV string) string {
+	if minV == maxV {
+		return maxV
+	}
+	return minV + "-" + maxV
+}
 
 // SupportedWazuhRange returns a human-readable string describing the supported
-// Wazuh server version range (e.g. "4.12.0-4.14.1").
+// Wazuh server version ranges across majors (e.g. "4.12.0-4.14.3, 5.0.0").
 func SupportedWazuhRange() string {
-	if MinSupportedWazuhVersion == MaxSupportedWazuhVersion {
-		return MaxSupportedWazuhVersion
+	return formatRange(MinSupportedWazuhV4Version, MaxSupportedWazuhV4Version) +
+		", " +
+		formatRange(MinSupportedWazuhV5Version, MaxSupportedWazuhV5Version)
+}
+
+// ServerMajorVersion returns the parsed major version (e.g. 4 or 5) from a
+// Wazuh api_version string, or 0 if it cannot be parsed.
+func ServerMajorVersion(v string) int {
+	parsed, ok := parseVersion(v)
+	if !ok {
+		return 0
 	}
-	return MinSupportedWazuhVersion + "-" + MaxSupportedWazuhVersion
+	return parsed[0]
 }
 
 // CompatibilityWarning returns a human-readable warning when serverVersion is
-// outside the supported range [MinSupportedWazuhVersion, MaxSupportedWazuhVersion],
-// or "" when supported.
+// outside the supported 4.x or 5.x ranges, or "" when supported.
 func CompatibilityWarning(serverVersion string) string {
 	server, ok := parseVersion(serverVersion)
 	if !ok {
 		return fmt.Sprintf("could not parse Wazuh server version %q; wazctl supports Wazuh %s",
 			serverVersion, SupportedWazuhRange())
 	}
-	minVer, _ := parseVersion(MinSupportedWazuhVersion)
-	maxVer, _ := parseVersion(MaxSupportedWazuhVersion)
+
+	var minStr, maxStr string
+	switch server[0] {
+	case 4:
+		minStr, maxStr = MinSupportedWazuhV4Version, MaxSupportedWazuhV4Version
+	case 5:
+		minStr, maxStr = MinSupportedWazuhV5Version, MaxSupportedWazuhV5Version
+	default:
+		return fmt.Sprintf("Wazuh %s is not supported: this wazctl supports Wazuh %s (majors 4 and 5). "+
+			"Use a wazctl release built for Wazuh %d.x",
+			serverVersion, SupportedWazuhRange(), server[0])
+	}
+
+	minVer, _ := parseVersion(minStr)
+	maxVer, _ := parseVersion(maxStr)
 
 	switch {
-	case server[0] != maxVer[0]:
-		return fmt.Sprintf("Wazuh %s is not supported: this wazctl supports Wazuh %s (major %d). "+
-			"Use a wazctl release built for Wazuh %d.x",
-			serverVersion, SupportedWazuhRange(), maxVer[0], server[0])
 	case compareVersions(server, minVer) < 0:
-		return fmt.Sprintf("Wazuh %s is older than the minimum version this wazctl supports (%s); "+
+		return fmt.Sprintf("Wazuh %s is older than the minimum %d.x version this wazctl supports (%s); "+
 			"some commands may fail. Use an older wazctl release or upgrade Wazuh",
-			serverVersion, MinSupportedWazuhVersion)
+			serverVersion, server[0], minStr)
 	case compareVersions(server, maxVer) > 0:
-		return fmt.Sprintf("Wazuh %s is newer than the latest version this wazctl is tested against (%s); "+
+		return fmt.Sprintf("Wazuh %s is newer than the latest %d.x version this wazctl is tested against (%s); "+
 			"this usually works, but Wazuh sometimes changes its API within a major. "+
 			"A newer wazctl may be available",
-			serverVersion, MaxSupportedWazuhVersion)
+			serverVersion, server[0], maxStr)
 	default:
 		return ""
 	}

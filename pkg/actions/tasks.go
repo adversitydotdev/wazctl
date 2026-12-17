@@ -19,6 +19,9 @@ type ListTasksOptions struct {
 
 // ListTasks queries the status of Wazuh manager tasks (e.g. agent upgrades).
 func (ctl *WazctlClient) ListTasks(ctx context.Context, opts ListTasksOptions) (*api.ApiResponse, error) {
+	if err := ctl.requireV4("tasks list", "GET /tasks/status was removed in Wazuh 5.0"); err != nil {
+		return nil, err
+	}
 	req := ctl.Client.TasksAPI.
 		ApiControllersTaskControllerGetTasksStatus(ctl.AuthContext(ctx)).
 		Pretty(true).

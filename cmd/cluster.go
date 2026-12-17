@@ -19,6 +19,7 @@ func newClusterCmd(app *App) *cobra.Command {
 		newClusterNodesCmd(app),
 		newClusterHealthCmd(app),
 		newClusterSyncStatusCmd(app),
+		newClusterReloadCmd(app),
 		newClusterRestartCmd(app),
 	)
 	return clusterCmd
@@ -148,6 +149,45 @@ func newClusterRestartCmd(app *App) *cobra.Command {
 	}
 
 	cmd.Flags().StringSliceVar(&nodes, "nodes", nil, "node name(s) to restart (default: all)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip confirmation prompt")
+	return cmd
+}
+
+func newClusterReloadCmd(app *App) *cobra.Command {
+	var (
+		nodes []string
+		yes   bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "reload",
+		Short: "Reload all or selected nodes in the Wazuh cluster (Wazuh 5.x)",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			prompt := "Reload ALL nodes in the Wazuh cluster?"
+			if len(nodes) > 0 {
+				prompt = fmt.Sprintf("Reload cluster nodes %v?", nodes)
+			}
+			ok, err := confirmAction(cmd, prompt, yes)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("aborted")
+			}
+
+			client, err := app.wazuhClient(cmd)
+			if err != nil {
+				return err
+			}
+			resp, err := client.ReloadCluster(cmd.Context(), nodes)
+			if err != nil {
+				return err
+			}
+			return app.print(cmd, resp, nil)
+		},
+	}
+
+	cmd.Flags().StringSliceVar(&nodes, "nodes", nil, "node name(s) to reload (default: all)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip confirmation prompt")
 	return cmd
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	wasabi "github.com/adversitydotdev/wasabi/v4"
+	apiv5 "github.com/adversitydotdev/wasabi/v5"
 	"github.com/adversitydotdev/wazctl/pkg/opensearch"
 )
 
@@ -34,6 +35,36 @@ type ListWazuhUsersOptions struct {
 
 // ListWazuhUsers fetches users defined in the Wazuh manager RBAC system.
 func (ctl *WazctlClient) ListWazuhUsers(ctx context.Context, opts ListWazuhUsersOptions) (*wasabi.AllItemsResponseUsers, error) {
+	if ctl.IsV5() {
+		req := ctl.ClientV5.SecurityAPI.
+			ApiControllersSecurityControllerGetUsers(ctl.AuthContextV5(ctx)).
+			Pretty(true)
+		if len(opts.UserIDs) > 0 {
+			req = req.UserIds(opts.UserIDs)
+		}
+		if opts.Limit > 0 {
+			req = req.Limit(opts.Limit)
+		}
+		if opts.Offset > 0 {
+			req = req.Offset(opts.Offset)
+		}
+		if opts.Search != "" {
+			req = req.Search(opts.Search)
+		}
+		if opts.Sort != "" {
+			req = req.Sort(opts.Sort)
+		}
+		if opts.Q != "" {
+			req = req.Q(opts.Q)
+		}
+
+		resp, httpResp, err := req.Execute()
+		if err != nil {
+			return nil, apiError("list wazuh users", httpResp, err)
+		}
+		return convertViaJSON[wasabi.AllItemsResponseUsers](resp.Data)
+	}
+
 	req := ctl.Client.SecurityAPI.
 		ApiControllersSecurityControllerGetUsers(ctl.AuthContext(ctx)).
 		Pretty(true)
@@ -72,6 +103,20 @@ func (ctl *WazctlClient) CreateWazuhUser(ctx context.Context, opts CreateWazuhUs
 		return nil, fmt.Errorf("create wazuh user: password is required")
 	}
 
+	if ctl.IsV5() {
+		newUser := apiv5.NewApiControllersSecurityControllerCreateUserRequest(opts.Username, opts.Password)
+		resp, httpResp, err := ctl.ClientV5.SecurityAPI.
+			ApiControllersSecurityControllerCreateUser(ctl.AuthContextV5(ctx)).
+			Pretty(true).
+			WaitForComplete(true).
+			ApiControllersSecurityControllerCreateUserRequest(*newUser).
+			Execute()
+		if err != nil {
+			return nil, apiError("create wazuh user", httpResp, err)
+		}
+		return convertViaJSON[wasabi.ApiControllersSecurityControllerCreateUser200Response](resp)
+	}
+
 	newUser := wasabi.NewApiControllersSecurityControllerCreateUserRequest(opts.Username, opts.Password)
 	resp, httpResp, err := ctl.Client.SecurityAPI.
 		ApiControllersSecurityControllerCreateUser(ctl.AuthContext(ctx)).
@@ -94,6 +139,21 @@ func (ctl *WazctlClient) UpdateWazuhUser(ctx context.Context, userID, password s
 		return nil, fmt.Errorf("update wazuh user: password is required")
 	}
 
+	if ctl.IsV5() {
+		body := apiv5.NewApiControllersSecurityControllerUpdateUserRequest()
+		body.SetPassword(password)
+		resp, httpResp, err := ctl.ClientV5.SecurityAPI.
+			ApiControllersSecurityControllerUpdateUser(ctl.AuthContextV5(ctx), userID).
+			Pretty(true).
+			WaitForComplete(true).
+			ApiControllersSecurityControllerUpdateUserRequest(*body).
+			Execute()
+		if err != nil {
+			return nil, apiError("update wazuh user", httpResp, err)
+		}
+		return convertViaJSON[wasabi.ApiControllersSecurityControllerUpdateUser200Response](resp)
+	}
+
 	body := wasabi.NewApiControllersSecurityControllerUpdateUserRequest()
 	body.SetPassword(password)
 	resp, httpResp, err := ctl.Client.SecurityAPI.
@@ -113,6 +173,19 @@ func (ctl *WazctlClient) DeleteWazuhUsers(ctx context.Context, userIDs []string)
 	if len(userIDs) == 0 {
 		return nil, fmt.Errorf("delete wazuh users: at least one user ID is required")
 	}
+	if ctl.IsV5() {
+		resp, httpResp, err := ctl.ClientV5.SecurityAPI.
+			ApiControllersSecurityControllerDeleteUsers(ctl.AuthContextV5(ctx)).
+			Pretty(true).
+			WaitForComplete(true).
+			UserIds(userIDs).
+			Execute()
+		if err != nil {
+			return nil, apiError("delete wazuh users", httpResp, err)
+		}
+		return convertViaJSON[wasabi.ApiControllersSecurityControllerDeleteUsers200Response](resp)
+	}
+
 	resp, httpResp, err := ctl.Client.SecurityAPI.
 		ApiControllersSecurityControllerDeleteUsers(ctl.AuthContext(ctx)).
 		Pretty(true).
@@ -187,6 +260,19 @@ func (ctl *WazctlClient) AssignUserRoles(ctx context.Context, userID string, rol
 	if strings.TrimSpace(userID) == "" || len(roleIDs) == 0 {
 		return nil, fmt.Errorf("assign user roles: user ID and at least one role ID are required")
 	}
+	if ctl.IsV5() {
+		resp, httpResp, err := ctl.ClientV5.SecurityAPI.
+			ApiControllersSecurityControllerSetUserRole(ctl.AuthContextV5(ctx), userID).
+			Pretty(true).
+			WaitForComplete(true).
+			RoleIds(roleIDs).
+			Execute()
+		if err != nil {
+			return nil, apiError("assign user roles", httpResp, err)
+		}
+		return convertViaJSON[wasabi.ApiControllersSecurityControllerSetUserRole200Response](resp)
+	}
+
 	resp, httpResp, err := ctl.Client.SecurityAPI.
 		ApiControllersSecurityControllerSetUserRole(ctl.AuthContext(ctx), userID).
 		Pretty(true).
@@ -204,6 +290,19 @@ func (ctl *WazctlClient) RemoveUserRoles(ctx context.Context, userID string, rol
 	if strings.TrimSpace(userID) == "" || len(roleIDs) == 0 {
 		return nil, fmt.Errorf("remove user roles: user ID and at least one role ID are required")
 	}
+	if ctl.IsV5() {
+		resp, httpResp, err := ctl.ClientV5.SecurityAPI.
+			ApiControllersSecurityControllerRemoveUserRole(ctl.AuthContextV5(ctx), userID).
+			Pretty(true).
+			WaitForComplete(true).
+			RoleIds(roleIDs).
+			Execute()
+		if err != nil {
+			return nil, apiError("remove user roles", httpResp, err)
+		}
+		return convertViaJSON[wasabi.ApiControllersSecurityControllerSetUserRole200Response](resp)
+	}
+
 	resp, httpResp, err := ctl.Client.SecurityAPI.
 		ApiControllersSecurityControllerRemoveUserRole(ctl.AuthContext(ctx), userID).
 		Pretty(true).

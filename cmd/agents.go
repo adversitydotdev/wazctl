@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	wasabi "github.com/adversitydotdev/wasabi/v4"
+	apiv5 "github.com/adversitydotdev/wasabi/v5"
 	"github.com/adversitydotdev/wazctl/internal/printers"
 	"github.com/adversitydotdev/wazctl/pkg/actions"
 	"github.com/spf13/cobra"
@@ -28,6 +30,9 @@ func newAgentsCmd(app *App) *cobra.Command {
 		newAgentsRemoveCmd(app),
 		newAgentsReconnectCmd(app),
 		newAgentsRestartCmd(app),
+		newAgentsReloadCmd(app),
+		newAgentsScanCmd(app),
+		newAgentsTokensCmd(app),
 		newAgentsUpgradeCmd(app),
 	)
 	return agentsCmd
@@ -537,6 +542,283 @@ func newAgentsUpgradeCmd(app *App) *cobra.Command {
 	cmd.Flags().BoolVar(&force, "force", false, "force upgrade even if already at target version")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip confirmation prompt")
 	return cmd
+}
+
+func newAgentsReloadCmd(app *App) *cobra.Command {
+	var (
+		all   bool
+		group string
+		yes   bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "reload [agent-id...]",
+		Short: "Reload agents by ID, --group, or --all (Wazuh 5.x)",
+		Args: func(cmd *cobra.Command, args []string) error {
+			targets := 0
+			if len(args) > 0 {
+				targets++
+			}
+			if all {
+				targets++
+			}
+			if group != "" {
+				targets++
+			}
+			if targets == 0 {
+				return fmt.Errorf("pass one or more agent IDs, --group, or --all")
+			}
+			if targets > 1 {
+				return fmt.Errorf("specify only one of agent IDs, --group, or --all")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if all {
+				ok, err := confirmAction(cmd, "Reload ALL enrolled Wazuh agents?", yes)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return fmt.Errorf("aborted")
+				}
+			}
+
+			client, err := app.wazuhClient(cmd)
+			if err != nil {
+				return err
+			}
+
+			if group != "" {
+				resp, err := client.ReloadAgentsByGroup(cmd.Context(), group)
+				if err != nil {
+					return err
+				}
+				return app.print(cmd, resp, nil)
+			}
+
+			resp, err := client.ReloadAgents(cmd.Context(), args)
+			if err != nil {
+				return err
+			}
+			return app.print(cmd, resp, nil)
+		},
+	}
+
+	cmd.Flags().BoolVar(&all, "all", false, "reload all agents")
+	cmd.Flags().StringVar(&group, "group", "", "reload all agents in the specified group")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip confirmation prompt")
+	return cmd
+}
+
+func newAgentsScanCmd(app *App) *cobra.Command {
+	var all bool
+
+	cmd := &cobra.Command{
+		Use:   "scan [agent-id...]",
+		Short: "Trigger an on-demand vulnerability scan on agents (Wazuh 5.x)",
+		Args:  requireIDsOrAll,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client, err := app.wazuhClient(cmd)
+			if err != nil {
+				return err
+			}
+			resp, err := client.ScanAgentsVulnerability(cmd.Context(), args)
+			if err != nil {
+				return err
+			}
+			return app.print(cmd, resp, nil)
+		},
+	}
+
+	cmd.Flags().BoolVar(&all, "all", false, "scan all agents")
+	return cmd
+}
+
+func newAgentsTokensCmd(app *App) *cobra.Command {
+	tokensCmd := &cobra.Command{
+		Use:     "tokens",
+		Aliases: []string{"token"},
+		Short:   "Manage agent enrollment tokens (Wazuh 5.x)",
+	}
+	tokensCmd.AddCommand(
+		newAgentsTokensListCmd(app),
+		newAgentsTokensCreateCmd(app),
+		newAgentsTokensRevokeCmd(app),
+	)
+	return tokensCmd
+}
+
+func newAgentsTokensListCmd(app *App) *cobra.Command {
+	var q actions.QueryOptions
+
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List agent enrollment tokens (Wazuh 5.x)",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client, err := app.wazuhClient(cmd)
+			if err != nil {
+				return err
+			}
+			data, err := client.ListEnrollmentTokens(cmd.Context(), q)
+			if err != nil {
+				return err
+			}
+			return app.print(cmd, data, enrollmentTokensTable(data))
+		},
+	}
+
+	bindQueryFlags(cmd, &q)
+	return cmd
+}
+
+func newAgentsTokensCreateCmd(app *App) *cobra.Command {
+	var (
+		opts actions.CreateEnrollmentTokenOptions
+		raw  bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "create",
+		Short: "Mint a new agent enrollment token (Wazuh 5.x)",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client, err := app.wazuhClient(cmd)
+			if err != nil {
+				return err
+			}
+			resp, err := client.CreateEnrollmentToken(cmd.Context(), opts)
+			if err != nil {
+				return err
+			}
+			if raw && resp != nil && resp.Data != nil {
+				fmt.Fprintln(cmd.OutOrStdout(), resp.Data.GetToken())
+				return nil
+			}
+			return app.print(cmd, resp, enrollmentTokenCreatedTable(resp))
+		},
+	}
+
+	f := cmd.Flags()
+	f.StringVar(&opts.Address, "address", "", "manager DNS name or IP present in the remoted TLS certificate (required)")
+	f.Int32Var(&opts.Port, "port", 0, "override listener port written into the token")
+	f.StringVar(&opts.Prefix, "prefix", "", "override URL prefix written into the token")
+	f.StringVar(&opts.TTL, "ttl", "", "token lifetime (e.g. 12h, 7d, 3600)")
+	f.Int64Var(&opts.MaxUses, "max-uses", 0, "maximum enrollments allowed (0 = unlimited)")
+	f.StringVar(&opts.Description, "description", "", "free-text label shown when listing tokens")
+	f.BoolVar(&opts.EmbedCA, "embed-ca", false, "embed the CA certificate inside the token instead of its pin")
+	f.BoolVar(&opts.NoCredential, "no-credential", false, "mint an address-and-pin-only token without an enrollment secret")
+	f.BoolVar(&raw, "raw", false, "print only the raw enrollment token string")
+	_ = cmd.MarkFlagRequired("address")
+	return cmd
+}
+
+func newAgentsTokensRevokeCmd(app *App) *cobra.Command {
+	var (
+		all    bool
+		status string
+		yes    bool
+	)
+
+	cmd := &cobra.Command{
+		Use:     "revoke [token-id]",
+		Aliases: []string{"delete", "rm"},
+		Short:   "Revoke an agent enrollment token by ID, or all tokens with --all (Wazuh 5.x)",
+		Args: func(cmd *cobra.Command, args []string) error {
+			switch {
+			case all && len(args) > 0:
+				return fmt.Errorf("pass a token ID or --all, not both")
+			case !all && len(args) != 1:
+				return fmt.Errorf("pass a single token ID, or --all to revoke matching tokens")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			prompt := ""
+			if all {
+				prompt = "Revoke ALL matching enrollment tokens?"
+			} else {
+				prompt = fmt.Sprintf("Revoke enrollment token %s?", args[0])
+			}
+			ok, err := confirmAction(cmd, prompt, yes)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("aborted")
+			}
+
+			client, err := app.wazuhClient(cmd)
+			if err != nil {
+				return err
+			}
+			if all {
+				resp, err := client.RevokeEnrollmentTokens(cmd.Context(), status)
+				if err != nil {
+					return err
+				}
+				return app.print(cmd, resp, nil)
+			}
+			resp, err := client.RevokeEnrollmentToken(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			return app.print(cmd, resp, nil)
+		},
+	}
+
+	cmd.Flags().BoolVar(&all, "all", false, "revoke all tokens matching --status")
+	cmd.Flags().StringVar(&status, "status", "", "filter bulk revocation by token status (e.g. active, expired, revoked)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip confirmation prompt")
+	return cmd
+}
+
+func enrollmentTokensTable(data *apiv5.AllItemsResponseEnrollmentTokens) *printers.TableData {
+	tbl := &printers.TableData{
+		Headers: []string{"ID", "ADDRESS", "USES", "MAX_USES", "REVOKED", "EXPIRES", "DESCRIPTION"},
+	}
+	if data == nil {
+		return tbl
+	}
+	for _, tok := range data.GetAffectedItems() {
+		expires := ""
+		if tok.Expires != nil {
+			expires = tok.Expires.Format(time.RFC3339)
+		}
+		maxUses := "unlimited"
+		if tok.GetMaxUses() > 0 {
+			maxUses = strconv.Itoa(int(tok.GetMaxUses()))
+		}
+		tbl.Rows = append(tbl.Rows, []string{
+			tok.GetId(),
+			tok.GetAddress(),
+			strconv.Itoa(int(tok.GetUses())),
+			maxUses,
+			strconv.FormatBool(tok.GetRevoked()),
+			expires,
+			tok.GetDescription(),
+		})
+	}
+	return tbl
+}
+
+func enrollmentTokenCreatedTable(resp *apiv5.ApiControllersAgentControllerCreateEnrollmentToken200Response) *printers.TableData {
+	tbl := &printers.TableData{
+		Headers: []string{"FIELD", "VALUE"},
+	}
+	if resp == nil || resp.Data == nil {
+		return tbl
+	}
+	d := resp.Data
+	tbl.Rows = append(tbl.Rows,
+		[]string{"id", d.GetId()},
+		[]string{"address", d.GetAddress()},
+		[]string{"expires", d.GetExpires().Format(time.RFC3339)},
+		[]string{"token", d.GetToken()},
+	)
+	if pin := d.GetPinHex(); pin != "" {
+		tbl.Rows = append(tbl.Rows, []string{"pin_hex", pin})
+	}
+	return tbl
 }
 
 // requireIDsOrAll guards against accidentally targeting every agent: the

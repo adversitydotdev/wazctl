@@ -120,12 +120,33 @@ func waitForAgent(t *testing.T, cfgPath, agentID string) {
 	}
 }
 
+func runCLIErr(t *testing.T, cfgPath string, stdin string, args ...string) (string, error) {
+	t.Helper()
+	root := cmd.NewRootCmd(nil)
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	if stdin != "" {
+		root.SetIn(strings.NewReader(stdin))
+	}
+	fullArgs := append([]string{"--config", cfgPath}, args...)
+	root.SetArgs(fullArgs)
+	err := root.ExecuteContext(context.Background())
+	return out.String(), err
+}
+
+func serverIsV5(t *testing.T) bool {
+	t.Helper()
+	return client(t).IsV5()
+}
+
 func TestServerMatchesSupportedVersion(t *testing.T) {
 	ctl := client(t)
 	info, err := ctl.GetServerInfo(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("connected to Wazuh %s (major=%d)", info.GetApiVersion(), ctl.MajorVersion())
 	if w := actions.CompatibilityWarning(info.GetApiVersion()); w != "" {
 		t.Fatalf("integration server must match the supported Wazuh version: %s", w)
 	}
@@ -151,11 +172,12 @@ func TestAuthAndAPIRequestEscapeHatch(t *testing.T) {
 }
 
 func TestAgentsLifecycleAndTasks(t *testing.T) {
+	isV5 := serverIsV5(t)
 	cfgPath := setupConfig(t)
 
 	// List agents (JSON + table)
 	listOut := runCLI(t, cfgPath, "", "agents", "list", "-o", "table")
-	if !strings.Contains(listOut, "000") {
+	if !isV5 && !strings.Contains(listOut, "000") {
 		t.Fatalf("expected manager agent 000 in table:\n%s", listOut)
 	}
 
@@ -165,9 +187,35 @@ func TestAgentsLifecycleAndTasks(t *testing.T) {
 		t.Fatalf("unexpected agents summary:\n%s", sumOut)
 	}
 
-	// Outdated & tasks
+	// Outdated & tasks / v5 enrollment tokens
 	_ = runCLI(t, cfgPath, "", "agents", "outdated")
-	_ = runCLI(t, cfgPath, "", "tasks", "list")
+	if isV5 {
+		if _, err := runCLIErr(t, cfgPath, "", "tasks", "list"); err == nil || !strings.Contains(err.Error(), "5.0") {
+			t.Fatalf("expected tasks list guardrail on Wazuh 5.0, got err=%v", err)
+		}
+
+		// Wazuh 5.0 enrollment tokens lifecycle: create -> list -> revoke
+		createOut := runCLI(t, cfgPath, "", "agents", "tokens", "create",
+			"--address", "localhost", "--ttl", "1h", "--max-uses", "5", "--description", "wazctl-it", "-o", "json")
+		var tokResp struct {
+			Data struct {
+				ID    string `json:"id"`
+				Token string `json:"token"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(createOut), &tokResp); err != nil || tokResp.Data.ID == "" || tokResp.Data.Token == "" {
+			t.Fatalf("parse enrollment token create: err=%v out=%s", err, createOut)
+		}
+		t.Cleanup(func() { cleanupCLI(cfgPath, "agents", "tokens", "revoke", tokResp.Data.ID, "--yes") })
+
+		tokList := runCLI(t, cfgPath, "", "agents", "tokens", "list", "-o", "table")
+		if !strings.Contains(tokList, tokResp.Data.ID) {
+			t.Fatalf("created enrollment token %s missing from list:\n%s", tokResp.Data.ID, tokList)
+		}
+		_ = runCLI(t, cfgPath, "", "agents", "tokens", "revoke", tokResp.Data.ID, "--yes")
+	} else {
+		_ = runCLI(t, cfgPath, "", "tasks", "list")
+	}
 
 	// Add -> Key -> Remove
 	agentName := "wazctl-it-agent-" + uniqueSuffix()
@@ -201,10 +249,17 @@ func TestAgentsLifecycleAndTasks(t *testing.T) {
 }
 
 func TestLogtest(t *testing.T) {
+	isV5 := serverIsV5(t)
 	cfgPath := setupConfig(t)
 
 	sample := "Dec 13 10:00:00 host sshd[12345]: Failed password for invalid user admin from 1.2.3.4 port 22 ssh2"
-	out := runCLI(t, cfgPath, sample+"\n", "logtest", "run")
+	if isV5 {
+		if _, err := runCLIErr(t, cfgPath, sample+"\n", "logtest", "run"); err == nil || !strings.Contains(err.Error(), "5.0") {
+			t.Fatalf("expected logtest guardrail on Wazuh 5.0, got err=%v", err)
+		}
+		return
+	}
+	out := runCLI(t, cfgPath, sample+"\n", "logtest", "run", "-o", "json")
 
 	var resp struct {
 		Data struct {
@@ -228,7 +283,16 @@ func TestLogtest(t *testing.T) {
 }
 
 func TestRulesDecodersAndListsLifecycle(t *testing.T) {
+	isV5 := serverIsV5(t)
 	cfgPath := setupConfig(t)
+	if isV5 {
+		for _, args := range [][]string{{"rules", "list"}, {"decoders", "list"}, {"lists", "list"}} {
+			if _, err := runCLIErr(t, cfgPath, "", args...); err == nil || !strings.Contains(err.Error(), "5.0") {
+				t.Fatalf("expected guardrail for %v on Wazuh 5.0, got err=%v", args, err)
+			}
+		}
+		return
+	}
 	suf := uniqueSuffix()
 
 	// Rules: list -> files -> put -> get --raw -> delete
@@ -290,18 +354,27 @@ func TestRulesDecodersAndListsLifecycle(t *testing.T) {
 }
 
 func TestManagerAndClusterReadOps(t *testing.T) {
+	isV5 := serverIsV5(t)
 	cfgPath := setupConfig(t)
 
 	statusTable := runCLI(t, cfgPath, "", "manager", "status", "-o", "table")
-	if !strings.Contains(statusTable, "wazuh-analysisd") {
-		t.Fatalf("unexpected manager status table:\n%s", statusTable)
+	wantDaemon := "wazuh-analysisd"
+	if isV5 {
+		wantDaemon = "wazuh-manager-analysisd"
+	}
+	if !strings.Contains(statusTable, wantDaemon) {
+		t.Fatalf("unexpected manager status table (want %q):\n%s", wantDaemon, statusTable)
 	}
 	_ = runCLI(t, cfgPath, "", "manager", "info")
 	_ = runCLI(t, cfgPath, "", "manager", "logs", "--limit", "5", "-o", "table")
 
 	rawCfg := runCLI(t, cfgPath, "", "manager", "config", "get", "--raw")
-	if !strings.Contains(rawCfg, "<ossec_config>") {
-		t.Fatalf("expected <ossec_config> in raw manager config:\n%s", rawCfg)
+	wantRootTag := "<ossec_config>"
+	if isV5 {
+		wantRootTag = "<wazuh_config>"
+	}
+	if !strings.Contains(rawCfg, wantRootTag) {
+		t.Fatalf("expected %s in raw manager config:\n%s", wantRootTag, rawCfg)
 	}
 
 	valOut := runCLI(t, cfgPath, "", "manager", "config", "validate")
@@ -309,9 +382,15 @@ func TestManagerAndClusterReadOps(t *testing.T) {
 		t.Fatalf("expected OK from manager config validate:\n%s", valOut)
 	}
 
-	clusterOut := runCLI(t, cfgPath, "", "cluster", "status")
+	clusterOut := runCLI(t, cfgPath, "", "cluster", "status", "-o", "json")
 	if !strings.Contains(clusterOut, "enabled") {
 		t.Fatalf("unexpected cluster status:\n%s", clusterOut)
+	}
+	if isV5 {
+		nodesTable := runCLI(t, cfgPath, "", "cluster", "nodes", "-o", "table")
+		if !strings.Contains(nodesTable, "master") {
+			t.Fatalf("unexpected cluster nodes table on 5.0:\n%s", nodesTable)
+		}
 	}
 }
 
@@ -375,8 +454,8 @@ func TestUsersAndRBACLifecycle(t *testing.T) {
 	}
 	_ = runCLI(t, cfgPath, "", "user", "list", "-o", "table")
 
-	// Create user via --password-stdin
-	addOut := runCLI(t, cfgPath, "Wazctl-IT-Passw0rd!\n", "user", "add", "-u", username, "--password-stdin", "-c", "wazuh")
+	// Create user via --password-stdin (password charset valid on both Wazuh 4.x and 5.x)
+	addOut := runCLI(t, cfgPath, "Wazctl-IT-Passw0rd+1\n", "user", "add", "-u", username, "--password-stdin", "-c", "wazuh", "-o", "json")
 	var userResp struct {
 		Data struct {
 			AffectedItems []struct {
@@ -391,11 +470,11 @@ func TestUsersAndRBACLifecycle(t *testing.T) {
 	t.Cleanup(func() { cleanupCLI(cfgPath, "user", "delete", userID, "--yes") })
 
 	// Update password
-	_ = runCLI(t, cfgPath, "Wazctl-IT-Passw0rd2!\n", "user", "update", userID, "--password-stdin")
+	_ = runCLI(t, cfgPath, "Wazctl-IT-Passw0rd+2\n", "user", "update", userID, "--password-stdin")
 
 	// Create policy
 	polOut := runCLI(t, cfgPath, "", "rbac", "policies", "create",
-		"--name", policyName, "--actions", "agent:read", "--resources", "agent:id:*", "--effect", "allow")
+		"--name", policyName, "--actions", "agent:read", "--resources", "agent:id:*", "--effect", "allow", "-o", "json")
 	var polResp struct {
 		Data struct {
 			AffectedItems []struct {
@@ -410,7 +489,7 @@ func TestUsersAndRBACLifecycle(t *testing.T) {
 	t.Cleanup(func() { cleanupCLI(cfgPath, "rbac", "policies", "delete", policyID, "--yes") })
 
 	// Create role
-	roleOut := runCLI(t, cfgPath, "", "rbac", "roles", "create", roleName)
+	roleOut := runCLI(t, cfgPath, "", "rbac", "roles", "create", roleName, "-o", "json")
 	var roleResp struct {
 		Data struct {
 			AffectedItems []struct {
@@ -437,6 +516,7 @@ func TestUsersAndRBACLifecycle(t *testing.T) {
 }
 
 func TestRuleTestSuiteWorkflow(t *testing.T) {
+	isV5 := serverIsV5(t)
 	cfgPath := setupConfig(t)
 	suf := uniqueSuffix()
 
@@ -455,6 +535,9 @@ func TestRuleTestSuiteWorkflow(t *testing.T) {
 	valOut := runCLI(t, cfgPath, "", "test", "validate", "rule_tests", "-o", "table")
 	if !strings.Contains(valOut, "VALID") || strings.Contains(valOut, "INVALID") {
 		t.Fatalf("unexpected test validate output:\n%s", valOut)
+	}
+	if isV5 {
+		t.Skip("live XML rule --deploy and --from-rule require Wazuh 4.x (/rules and /logtest removed in 5.0)")
 	}
 
 	// 3. Execute all suites against the live manager with --deploy (and JUnit export)

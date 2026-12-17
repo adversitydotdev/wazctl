@@ -41,20 +41,18 @@ jobs:
       - run: go test -race ./...
 
   integration:
-    # Runs wazctl against real wazuh-manager containers at both ends of the
-    # declared supported range (MinSupportedWazuhVersion and the wasabi version
-    # in go.mod). Proves backwards compatibility across mixed 4.x fleets.
+    # Runs wazctl against real wazuh-manager containers across both supported
+    # majors: oldest 4.x (4.12.0), newest 4.x (wasabi/v4), and 5.x (wasabi/v5).
     name: integration (Wazuh ${{ matrix.target }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target: ["4.12.0", "wasabi"]
+        target: ["4.12.0", "wasabi-v4", "wasabi-v5"]
     env:
       WAZUH_HOST: localhost
       WAZUH_PORT: "55000"
-      WAZUH_USER: wazuh-wui
-      WAZUH_PASSWORD: MyS3cr37P450r.*-
+      WAZUH_PASSWORD: MyS3cr37P450r.+~-
     steps:
       - uses: actions/checkout@v4
 
@@ -64,20 +62,77 @@ jobs:
 
       - name: start wazuh-manager
         run: |
-          if [ "${{ matrix.target }}" = "wasabi" ]; then
-            v=$(go list -m -f '{{.Version}}' github.com/adversitydotdev/wasabi/v4)
-            v=${v#v}
+          case "${{ matrix.target }}" in
+            wasabi-v4)
+              v=$(go list -m -f '{{.Version}}' github.com/adversitydotdev/wasabi/v4)
+              v=${v#v}
+              ;;
+            wasabi-v5)
+              v=$(go list -m -f '{{.Version}}' github.com/adversitydotdev/wasabi/v5)
+              v=${v#v}
+              ;;
+            *)
+              v="${{ matrix.target }}"
+              ;;
+          esac
+          major=${v%%.*}
+          echo "Wazuh $v (major $major)"
+
+          if [ "$major" -ge 5 ]; then
+            echo "WAZUH_USER=wazuh" >> "$GITHUB_ENV"
+            mkdir -p .build/certs
+            cat > .build/certs/ext.cnf <<'EOF'
+          basicConstraints=CA:FALSE
+          keyUsage=digitalSignature,keyEncipherment
+          extendedKeyUsage=serverAuth,clientAuth
+          subjectAltName=DNS:localhost,DNS:wazuh-manager,IP:127.0.0.1
+          EOF
+            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=wazuh-test-ca" \
+              -keyout .build/certs/root-ca-key.pem -out .build/certs/root-ca.pem 2>/dev/null
+            for name in apid remoted; do
+              openssl req -newkey rsa:2048 -nodes -subj "/CN=wazuh-manager" \
+                -keyout ".build/certs/${name}-key.pem" -out ".build/certs/${name}.csr" 2>/dev/null
+              openssl x509 -req -in ".build/certs/${name}.csr" \
+                -CA .build/certs/root-ca.pem -CAkey .build/certs/root-ca-key.pem -CAcreateserial \
+                -out ".build/certs/${name}.pem" -days 1 -extfile .build/certs/ext.cnf 2>/dev/null
+            done
+            chmod 644 .build/certs/*.pem
+
+            docker run -d --name wazuh -p 55000:55000 \
+              -e WAZUH_MANAGER_API_PASSWORD="$WAZUH_PASSWORD" \
+              -e WAZUH_MANAGER_WUI_PASSWORD="$WAZUH_PASSWORD" \
+              -e WAZUH_INDEXER_MANAGER_PASSWORD="$WAZUH_PASSWORD" \
+              -e WAZUH_INDEXER_HOSTS=localhost:9200 \
+              -e WAZUH_NODE_NAME=master-node \
+              -e WAZUH_CLUSTER_NODES=127.0.0.1 \
+              -e WAZUH_CLUSTER_BIND_ADDR=0.0.0.0 \
+              -v "$PWD/.build/certs:/tmp/certs:ro" \
+              --entrypoint /bin/bash \
+              "wazuh/wazuh-manager:$v" \
+              -c 'install -d -o root -g root -m 700 /etc/wazuh-manager/ca &&
+                  install -d -o root -g wazuh-manager -m 750 /etc/wazuh-manager/certs &&
+                  install -o root -g root -m 644 /tmp/certs/root-ca.pem /etc/wazuh-manager/ca/root-ca.pem &&
+                  install -o root -g wazuh-manager -m 640 /tmp/certs/root-ca.pem /etc/wazuh-manager/certs/root-ca.pem &&
+                  install -o root -g wazuh-manager -m 640 /tmp/certs/root-ca.pem /etc/wazuh-manager/certs/indexer-ca.pem &&
+                  install -o root -g wazuh-manager -m 640 /tmp/certs/remoted.pem /etc/wazuh-manager/certs/remoted.pem &&
+                  install -o root -g wazuh-manager -m 640 /tmp/certs/remoted-key.pem /etc/wazuh-manager/certs/remoted-key.pem &&
+                  install -o root -g wazuh-manager -m 640 /tmp/certs/apid.pem /etc/wazuh-manager/certs/apid.pem &&
+                  install -o root -g wazuh-manager -m 640 /tmp/certs/apid-key.pem /etc/wazuh-manager/certs/apid-key.pem &&
+                  exec /usr/local/bin/tini -- /entrypoint.sh'
           else
-            v="${{ matrix.target }}"
+            echo "WAZUH_USER=wazuh-wui" >> "$GITHUB_ENV"
+            docker run -d --name wazuh -p 55000:55000 \
+              -e API_USERNAME=wazuh-wui -e API_PASSWORD="$WAZUH_PASSWORD" \
+              -e INDEXER_URL=https://localhost:9200 -e INDEXER_USERNAME=admin -e INDEXER_PASSWORD=admin \
+              -e FILEBEAT_SSL_VERIFICATION_MODE=none \
+              "wazuh/wazuh-manager:$v"
           fi
-          echo "Wazuh $v"
-          docker run -d --name wazuh -p 55000:55000 \
-            -e API_USERNAME="$WAZUH_USER" -e API_PASSWORD="$WAZUH_PASSWORD" \
-            -e INDEXER_URL=https://localhost:9200 -e INDEXER_USERNAME=admin -e INDEXER_PASSWORD=admin \
-            -e FILEBEAT_SSL_VERIFICATION_MODE=none \
-            "wazuh/wazuh-manager:$v"
+
           for i in $(seq 1 60); do
             [ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:55000/ || true)" = 401 ] && exit 0
+            if [ "$(docker inspect -f '{{.State.Running}}' wazuh 2>/dev/null || true)" = "false" ]; then
+              echo "::error::Wazuh container exited before API became ready"; exit 1
+            fi
             sleep 5
           done
           echo "::error::Wazuh API not ready after 300s"; exit 1

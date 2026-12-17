@@ -16,8 +16,13 @@ type LogtestOptions struct {
 	Token     string
 }
 
+const logtestV5Hint = "the /logtest API was replaced by the Wazuh 5.0 Engine"
+
 // RunLogtest evaluates a log event through Wazuh's logtest engine.
 func (ctl *WazctlClient) RunLogtest(ctx context.Context, opts LogtestOptions) (*api.ApiResponse, error) {
+	if err := ctl.requireV4("logtest run", logtestV5Hint); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(opts.Event) == "" {
 		return nil, fmt.Errorf("logtest: event is required")
 	}
@@ -49,6 +54,9 @@ func (ctl *WazctlClient) RunLogtest(ctx context.Context, opts LogtestOptions) (*
 
 // EndLogtestSession closes a stateful logtest session identified by token.
 func (ctl *WazctlClient) EndLogtestSession(ctx context.Context, token string) (*api.ApiResponse, error) {
+	if err := ctl.requireV4("logtest end", logtestV5Hint); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(token) == "" {
 		return nil, fmt.Errorf("end logtest session: token is required")
 	}

@@ -11,10 +11,20 @@ import (
 )
 
 // GetManagerStatus returns the running status of Wazuh manager daemons.
+// On Wazuh 5.x, maps to GET /cluster/{node_id}/status.
 func (ctl *WazctlClient) GetManagerStatus(ctx context.Context) (map[string]string, error) {
+	path := "/manager/status"
+	if ctl.IsV5() {
+		nodeID, err := ctl.localNodeID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("get manager status: %w", err)
+		}
+		path = "/cluster/" + url.PathEscape(nodeID) + "/status"
+	}
+
 	body, _, err := ctl.RawRequest(ctx, RawRequestOptions{
 		Method: http.MethodGet,
-		Path:   "/manager/status",
+		Path:   path,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get manager status: %w", err)
@@ -43,7 +53,23 @@ func (ctl *WazctlClient) GetManagerStatus(ctx context.Context) (map[string]strin
 }
 
 // GetManagerInfo returns basic Wazuh manager metadata (version, path, type, etc.).
+// On Wazuh 5.x, maps to GET /cluster/{node_id}/info.
 func (ctl *WazctlClient) GetManagerInfo(ctx context.Context) (*api.ApiControllersClusterControllerGetInfoNode200Response, error) {
+	if ctl.IsV5() {
+		nodeID, err := ctl.localNodeID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("get manager info: %w", err)
+		}
+		resp, httpResp, err := ctl.ClientV5.ClusterAPI.
+			ApiControllersClusterControllerGetInfoNode(ctl.AuthContextV5(ctx), nodeID).
+			Pretty(true).
+			Execute()
+		if err != nil {
+			return nil, apiError("get manager info", httpResp, err)
+		}
+		return convertViaJSON[api.ApiControllersClusterControllerGetInfoNode200Response](resp)
+	}
+
 	resp, httpResp, err := ctl.Client.ManagerAPI.
 		ApiControllersManagerControllerGetInfo(ctl.AuthContext(ctx)).
 		Pretty(true).
@@ -61,8 +87,46 @@ type ManagerLogsOptions struct {
 	Level string
 }
 
-// GetManagerLogs retrieves recent log entries from ossec.log.
+// GetManagerLogs retrieves recent log entries from ossec.log (or wazuh-manager.log on 5.x).
+// On Wazuh 5.x, maps to GET /cluster/{node_id}/logs.
 func (ctl *WazctlClient) GetManagerLogs(ctx context.Context, opts ManagerLogsOptions) (*api.AllItemsResponseWazuhLogs, error) {
+	if ctl.IsV5() {
+		nodeID, err := ctl.localNodeID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("get manager logs: %w", err)
+		}
+		req := ctl.ClientV5.ClusterAPI.
+			ApiControllersClusterControllerGetLogNode(ctl.AuthContextV5(ctx), nodeID).
+			Pretty(true)
+		if opts.Tag != "" {
+			req = req.Tag(opts.Tag)
+		}
+		if opts.Level != "" {
+			req = req.Level(opts.Level)
+		}
+		if opts.Limit > 0 {
+			req = req.Limit(opts.Limit)
+		}
+		if opts.Offset > 0 {
+			req = req.Offset(opts.Offset)
+		}
+		if opts.Search != "" {
+			req = req.Search(opts.Search)
+		}
+		if opts.Sort != "" {
+			req = req.Sort(opts.Sort)
+		}
+		if opts.Q != "" {
+			req = req.Q(opts.Q)
+		}
+
+		resp, httpResp, err := req.Execute()
+		if err != nil {
+			return nil, apiError("get manager logs", httpResp, err)
+		}
+		return convertViaJSON[api.AllItemsResponseWazuhLogs](resp.Data)
+	}
+
 	req := ctl.Client.ManagerAPI.
 		ApiControllersManagerControllerGetLog(ctl.AuthContext(ctx)).
 		Pretty(true)
@@ -95,15 +159,25 @@ func (ctl *WazctlClient) GetManagerLogs(ctx context.Context, opts ManagerLogsOpt
 	return resp.Data, nil
 }
 
-// ManagerConfigOptions selects a section/field or raw ossec.conf XML.
+// ManagerConfigOptions selects a section/field or raw configuration XML.
 type ManagerConfigOptions struct {
 	Section string
 	Field   string
 	Raw     bool
 }
 
-// GetManagerConfig retrieves ossec.conf in raw XML (when Raw is true) or JSON.
+// GetManagerConfig retrieves manager configuration in raw XML (when Raw is true) or JSON.
+// On Wazuh 5.x, maps to GET /cluster/{node_id}/configuration.
 func (ctl *WazctlClient) GetManagerConfig(ctx context.Context, opts ManagerConfigOptions) ([]byte, error) {
+	path := "/manager/configuration"
+	if ctl.IsV5() {
+		nodeID, err := ctl.localNodeID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("get manager configuration: %w", err)
+		}
+		path = "/cluster/" + url.PathEscape(nodeID) + "/configuration"
+	}
+
 	q := url.Values{}
 	if opts.Raw {
 		q.Set("raw", "true")
@@ -116,18 +190,30 @@ func (ctl *WazctlClient) GetManagerConfig(ctx context.Context, opts ManagerConfi
 	}
 	body, _, err := ctl.RawRequest(ctx, RawRequestOptions{
 		Method: http.MethodGet,
-		Path:   "/manager/configuration",
+		Path:   path,
 		Query:  q,
 	})
 	return body, err
 }
 
 // ValidateManagerConfig checks whether the current manager configuration is valid.
+// On Wazuh 5.x, maps to GET /cluster/configuration/validation?nodes_list={node_id}.
 func (ctl *WazctlClient) ValidateManagerConfig(ctx context.Context) (json.RawMessage, error) {
+	path := "/manager/configuration/validation"
+	q := url.Values{"wait_for_complete": {"true"}}
+	if ctl.IsV5() {
+		nodeID, err := ctl.localNodeID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("validate manager configuration: %w", err)
+		}
+		path = "/cluster/configuration/validation"
+		q.Set("nodes_list", nodeID)
+	}
+
 	body, _, err := ctl.RawRequest(ctx, RawRequestOptions{
 		Method: http.MethodGet,
-		Path:   "/manager/configuration/validation",
-		Query:  url.Values{"wait_for_complete": {"true"}},
+		Path:   path,
+		Query:  q,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("validate manager configuration: %w", err)
@@ -135,14 +221,24 @@ func (ctl *WazctlClient) ValidateManagerConfig(ctx context.Context) (json.RawMes
 	return decodeJSONOrRaw(body), nil
 }
 
-// UpdateManagerConfig uploads a new ossec.conf XML document to the manager.
+// UpdateManagerConfig uploads a new manager XML configuration document.
+// On Wazuh 5.x, maps to PUT /cluster/{node_id}/configuration.
 func (ctl *WazctlClient) UpdateManagerConfig(ctx context.Context, content []byte) (json.RawMessage, error) {
 	if len(content) == 0 {
 		return nil, fmt.Errorf("update manager configuration: content is empty")
 	}
+	path := "/manager/configuration"
+	if ctl.IsV5() {
+		nodeID, err := ctl.localNodeID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("update manager configuration: %w", err)
+		}
+		path = "/cluster/" + url.PathEscape(nodeID) + "/configuration"
+	}
+
 	body, _, err := ctl.RawRequest(ctx, RawRequestOptions{
 		Method:      http.MethodPut,
-		Path:        "/manager/configuration",
+		Path:        path,
 		Body:        content,
 		ContentType: "application/octet-stream",
 	})
@@ -153,7 +249,24 @@ func (ctl *WazctlClient) UpdateManagerConfig(ctx context.Context, content []byte
 }
 
 // RestartManager restarts the Wazuh manager.
+// On Wazuh 5.x, maps to PUT /cluster/restart?nodes_list={node_id}.
 func (ctl *WazctlClient) RestartManager(ctx context.Context) (*api.ApiResponse, error) {
+	if ctl.IsV5() {
+		nodeID, err := ctl.localNodeID(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("restart manager: %w", err)
+		}
+		resp, httpResp, err := ctl.ClientV5.ClusterAPI.
+			ApiControllersClusterControllerPutRestart(ctl.AuthContextV5(ctx)).
+			NodesList([]string{nodeID}).
+			Pretty(true).
+			Execute()
+		if err != nil {
+			return nil, apiError("restart manager", httpResp, err)
+		}
+		return convertViaJSON[api.ApiResponse](resp)
+	}
+
 	resp, httpResp, err := ctl.Client.ManagerAPI.
 		ApiControllersManagerControllerPutRestart(ctl.AuthContext(ctx)).
 		Pretty(true).
