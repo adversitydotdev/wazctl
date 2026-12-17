@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/adversitydotdev/wazctl/compare/v0.10.0...v0.11.0) (2026-12-17)
+
+
+### Features
+
+* add dual-major Wazuh 4.x and 5.0 support ([#15](https://github.com/adversitydotdev/wazctl/issues/15)) ([1ab3657](https://github.com/adversitydotdev/wazctl/commit/1ab36574699fc2ab3bd54cb1a24877c9b16582e3))
+
 ## [0.10.0](https://github.com/adversitydotdev/wazctl/compare/v0.9.0...v0.10.0) (2026-12-14)
 
 
