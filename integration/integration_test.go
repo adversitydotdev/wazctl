@@ -383,7 +383,7 @@ func TestManagerAndClusterReadOps(t *testing.T) {
 	}
 
 	clusterOut := runCLI(t, cfgPath, "", "cluster", "status", "-o", "json")
-	if !strings.Contains(clusterOut, "enabled") {
+	if !strings.Contains(clusterOut, "running") {
 		t.Fatalf("unexpected cluster status:\n%s", clusterOut)
 	}
 	if isV5 {
