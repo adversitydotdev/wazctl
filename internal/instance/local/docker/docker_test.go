@@ -265,12 +265,12 @@ func TestEnsureV5CredentialsPolicyAndIdempotency(t *testing.T) {
 		if len(pw) < 12 || len(pw) > 64 {
 			t.Errorf("%s len = %d, want 12..64", k, len(pw))
 		}
-		if !strings.ContainsAny(pw, v5PasswordUpper) || !strings.ContainsAny(pw, v5PasswordLower) ||
-			!strings.ContainsAny(pw, v5PasswordDigits) || !strings.ContainsAny(pw, v5PasswordSymbols) {
+		if !strings.ContainsAny(pw, v5CharsetUpper) || !strings.ContainsAny(pw, v5CharsetLower) ||
+			!strings.ContainsAny(pw, v5CharsetDigits) || !strings.ContainsAny(pw, v5CharsetSymbols) {
 			t.Errorf("%s missing required character class: %q", k, pw)
 		}
 		for i := 0; i < len(pw); i++ {
-			if !strings.ContainsRune(v5PasswordAll, rune(pw[i])) {
+			if !strings.ContainsRune(v5CharsetAll, rune(pw[i])) {
 				t.Errorf("%s contains disallowed char %q", k, pw[i])
 			}
 		}

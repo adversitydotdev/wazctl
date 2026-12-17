@@ -19,12 +19,12 @@ import (
 )
 
 const (
-	v5PasswordLen     = 32
-	v5PasswordUpper   = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	v5PasswordLower   = "abcdefghijklmnopqrstuvwxyz"
-	v5PasswordDigits  = "0123456789"
-	v5PasswordSymbols = ".,_+:@%^=~-"
-	v5PasswordAll     = v5PasswordUpper + v5PasswordLower + v5PasswordDigits + v5PasswordSymbols
+	v5CharsetLen     = 32
+	v5CharsetUpper   = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	v5CharsetLower   = "abcdefghijklmnopqrstuvwxyz"
+	v5CharsetDigits  = "0123456789"
+	v5CharsetSymbols = ".,_+:@%^=~-"
+	v5CharsetAll     = v5CharsetUpper + v5CharsetLower + v5CharsetDigits + v5CharsetSymbols
 )
 
 type v5Credentials struct {
@@ -111,7 +111,7 @@ func randomSerial() (*big.Int, error) {
 }
 
 func writePEMFile(path, pemType string, der []byte, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
 	data := pem.EncodeToMemory(&pem.Block{Type: pemType, Bytes: der})
@@ -298,8 +298,8 @@ func generateV5Password() (string, error) {
 		return alphabet[n.Int64()], nil
 	}
 
-	buf := make([]byte, v5PasswordLen)
-	required := []string{v5PasswordUpper, v5PasswordLower, v5PasswordDigits, v5PasswordSymbols}
+	buf := make([]byte, v5CharsetLen)
+	required := []string{v5CharsetUpper, v5CharsetLower, v5CharsetDigits, v5CharsetSymbols}
 	for i, alpha := range required {
 		ch, err := pick(alpha)
 		if err != nil {
@@ -308,7 +308,7 @@ func generateV5Password() (string, error) {
 		buf[i] = ch
 	}
 	for i := len(required); i < len(buf); i++ {
-		ch, err := pick(v5PasswordAll)
+		ch, err := pick(v5CharsetAll)
 		if err != nil {
 			return "", err
 		}
@@ -332,7 +332,7 @@ func parseEnvFile(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	out := map[string]string{}
 	sc := bufio.NewScanner(f)
