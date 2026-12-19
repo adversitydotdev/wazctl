@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/adversitydotdev/wazctl/compare/v0.11.0...v0.12.0) (2026-12-17)
+
+
+### Features
+
+* **localenv:** support Wazuh 5.0 Docker bootstrap ([#17](https://github.com/adversitydotdev/wazctl/issues/17)) ([ee1acce](https://github.com/adversitydotdev/wazctl/commit/ee1acce1d1c9b0c4a0f009aea90684a31dabd1c5))
+
 ## [0.11.0](https://github.com/adversitydotdev/wazctl/compare/v0.10.0...v0.11.0) (2026-12-17)
 
 
